@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 第十一关 (黑魔法正则)</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Courier New', Courier, monospace;
+            background-color: #050a0f;
+            color: #00ffaa;
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+            position: relative;
+        }
+
+        h1 { color: #ff0055; text-shadow: 0 0 10px #ff0055; margin-bottom: 5px; }
+        p { font-size: 16px; color: #00aaff; margin-bottom: 5px;}
+        .instruction { color: #ffaa00; margin-bottom: 15px; font-weight: bold; text-shadow: 0 0 5px #ffaa00;}
+
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #110022;
+            color: #ff0055;
+            border: 1px solid #ff0055;
+            padding: 8px 15px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 0 10px #ff0055;
+            transition: 0.3s;
+        }
+        #hint-btn:hover { background-color: #ff0055; color: #fff; }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #0a0510;
+            border: 1px solid #ff0055;
+            padding: 15px;
+            width: 480px;
+            color: #00ffaa;
+            box-shadow: 0 0 20px #ff0055;
+            z-index: 10;
+        }
+        .code-snippet { color: #fff; font-family: monospace; white-space: pre;}
+
+        /* 乱码日志视图区 */
+        #log-world {
+            background: #020508;
+            padding: 20px;
+            border: 1px solid #0055aa;
+            margin-bottom: 20px;
+            box-shadow: inset 0 0 20px #0055aa;
+            width: 700px;
+            height: 180px;
+            overflow-y: auto;
+            font-size: 14px;
+            line-height: 1.6;
+            color: #004466;
+            word-wrap: break-word;
+            position: relative;
+        }
+        
+        /* 成功提取后的高亮 */
+        .highlight {
+            background-color: #ff0055;
+            color: #fff;
+            font-weight: bold;
+            padding: 0 2px;
+            border-radius: 2px;
+            box-shadow: 0 0 10px #ff0055;
+        }
+
+        /* 代码输入区 */
+        #editor {
+            background: #000;
+            padding: 15px;
+            border: 1px solid #ff0055;
+            width: 700px;
+            display: flex;
+        }
+
+        .line-numbers { color: #550022; margin-right: 15px; text-align: right; user-select: none; line-height: 22px; }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #ff88aa; 
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 16px;
+            width: 100%;
+            height: 180px;
+            outline: none;
+            resize: none;
+            line-height: 22px;
+        }
+
+        .controls { margin-top: 15px; display: flex; gap: 15px; }
+
+        button.run-btn {
+            padding: 10px 30px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #fff;
+            background-color: #ff0055;
+            border: none;
+            cursor: pointer;
+            box-shadow: 0 0 10px #ff0055;
+        }
+        button.run-btn:hover { background-color: #ff3377; box-shadow: 0 0 20px #ff3377;}
+
+        button.rand-btn {
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #00aaff;
+            background-color: #002244;
+            border: 1px solid #00aaff;
+            cursor: pointer;
+        }
+        button.rand-btn:hover { background-color: #004488; }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 700px;
+            padding: 15px;
+            background: #000;
+            color: #00ffaa;
+            border: 1px solid #00ffaa;
+            font-size: 14px;
+            min-height: 60px;
+        }
+        .error { color: #ff0000 !important; border-color: #ff0000 !important; text-shadow: 0 0 5px #ff0000;}
+        .success { color: #ff0055; text-shadow: 0 0 5px #ff0055; border-color: #ff0055 !important;}
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">📜 查看上古魔法卷轴 (正则语法)</button>
+    <div id="hint-box">
+        <strong>[正则语法速查表]</strong><br><br>
+        正则表达式写在两个斜杠之间，比如 <code>/规则/g</code> (g代表全局搜索，找所有符合的)<br>
+        <code>[A-Z]</code> : 代表任意一个大写英文字母<br>
+        <code>\d</code> : 代表任意一个数字 (0-9)<br>
+        <code>{n}</code> : 代表前面的字符重复 n 次<br><br>
+        <strong>举个例子：</strong> 如果你要找 "两个小写字母连着三个数字" (如ab123)<br>
+        规则是：<code>/[a-z]{2}\d{3}/g</code><br><br>
+        <strong>提取魔法指令：</strong><br>
+        <span class="code-snippet">let result = text.match(/你的正则规则/g);
+return result;</span>
+    </div>
+
+    <h1>[Level 11] : 上古神语 (Regular Expressions)</h1>
+    <p>警告：系统日志遭到强辐射污染，包含特工坐标的代号被掩埋。</p>
+    <p class="instruction">任务：找出所有格式为 "三个大写字母-四个数字" 的代号（如 MAC-1024）。</p>
+
+    <div id="log-world"></div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7</div>
+        <textarea id="code-input" spellcheck="false">function extractAgents(text) {
+    // text 是一大段几千字的乱码字符串
+    // 请在此处编写你的正则表达式，并使用 text.match(正则) 提取
+    
+    // 记得 return 匹配到的数组！
+    
+}</textarea>
+    </div>
+
+    <div class="controls">
+        <button class="rand-btn" onclick="generateCorruptedData()">🌀 重新接收乱码</button>
+        <button class="run-btn" id="run-btn" onclick="runCode()">⚡ 执行正则匹配</button>
+    </div>
+
+    <div id="console">> 信道接通。正在接收污染日志...等待正则解密。</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        let rawLog = "";
+        let expectedAgents = [];
+
+        // 生成乱码和隐藏特工
+        function generateCorruptedData() {
+            rawLog = "";
+            expectedAgents = [];
+            const garbageChars = "abcdefghijklmnopqrstuvwxyz!@#$%^&*()_+~`|}{[]:;?><,./-=";
+            
+            let numAgents = Math.floor(Math.random() * 3) + 3; // 3 到 5 个特工
+            
+            // 预先生成特工代号
+            for(let i=0; i<numAgents; i++) {
+                let letters = String.fromCharCode(65 + Math.floor(Math.random()*26)) + 
+                              String.fromCharCode(65 + Math.floor(Math.random()*26)) + 
+                              String.fromCharCode(65 + Math.floor(Math.random()*26));
+                let numbers = String(Math.floor(1000 + Math.random() * 9000));
+                expectedAgents.push(`${letters}-${numbers}`);
+            }
+
+            // 把特工塞进几百个字符的乱码中
+            let logPieces = [];
+            for(let i=0; i<600; i++) {
+                logPieces.push(garbageChars[Math.floor(Math.random() * garbageChars.length)]);
+            }
+
+            // 随机插入特工
+            for(let agent of expectedAgents) {
+                let insertPos = Math.floor(Math.random() * logPieces.length);
+                logPieces.splice(insertPos, 0, agent);
+            }
+
+            rawLog = logPieces.join('');
+            document.getElementById('log-world').innerText = rawLog;
+            document.getElementById('console').innerHTML = `> 截获加密日志块，长度 ${rawLog.length} 字节。预估隐藏了 ${numAgents} 名特工。`;
+            document.getElementById('console').className = '';
+        }
+
+        function runCode() {
+            let userInput = document.getElementById('code-input').value;
+            let consoleOut = document.getElementById('console');
+            
+            try {
+                if(!userInput.includes('function extractAgents(text)')) {
+                    throw new Error("非法篡改：请保留函数名 `function extractAgents(text)`。");
+                }
+                
+                // 沙箱执行
+                let executableCode = userInput + "\nreturn extractAgents(testLog);";
+                let executePlayerCode = new Function('testLog', executableCode);
+                
+                let playerAnswer = executePlayerCode(rawLog);
+
+                // 验证结果
+                if (!playerAnswer || !Array.isArray(playerAnswer)) {
+                    consoleOut.className = 'error';
+                    consoleOut.innerHTML = `> ❌ 提取失败！\n> 你的函数没有返回一个数组，返回了: ${playerAnswer}。你用到 text.match() 了吗？`;
+                    return;
+                }
+
+                // 检查数组内容是否完全一致
+                let isMatch = playerAnswer.length === expectedAgents.length && 
+                              playerAnswer.every(val => expectedAgents.includes(val));
+
+                if (isMatch) {
+                    consoleOut.className = 'success';
+                    consoleOut.innerHTML = `> 🔓 破译成功！\n> 你的正则黑魔法完美生效。成功提取特工: ${playerAnswer.join(', ')}。`;
+                    
+                    // 炫酷的高亮特效
+                    let highlightedLog = rawLog;
+                    playerAnswer.forEach(agent => {
+                        // 使用正确的正则替换加上高亮标签
+                        highlightedLog = highlightedLog.replace(agent, `<span class="highlight">${agent}</span>`);
+                    });
+                    document.getElementById('log-world').innerHTML = highlightedLog;
+
+                    setTimeout(() => alert("🔮 太疯狂了！你成功施展了程序员的黑魔法（正则表达式）。这意味着你已经具备了极强的数据清洗和文本解析能力！"), 400);
+                } else {
+                    consoleOut.className = 'error';
+                    consoleOut.innerHTML = `> ❌ 匹配异常！\n> 系统预期的特工名单为: [${expectedAgents.join(', ')}]\n> 但你的正则匹配出了: [${playerAnswer.join(', ')}]\n> 请仔细检查你的匹配规则，是不是漏写了数量或者大小写限制？`;
+                }
+
+            } catch (error) {
+                consoleOut.className = 'error';
+                consoleOut.innerHTML = "> 💥 正则引擎崩溃: " + error.message;
+            }
+        }
+
+        // 初始化
+        generateCorruptedData();
+    </script>
+</body>
+</html>

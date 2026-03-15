@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 第七关 (深网矩阵)</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Courier New', Courier, monospace;
+            background-color: #020813;
+            color: #00e5ff;
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+            position: relative;
+        }
+
+        h1 { color: #00e5ff; text-shadow: 0 0 10px #00e5ff; margin-bottom: 5px; }
+        p { font-size: 16px; color: #0099aa; margin-bottom: 5px;}
+        .instruction { color: #ff00ff; margin-bottom: 15px; font-weight: bold; text-shadow: 0 0 5px #ff00ff;}
+
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #003344;
+            color: #00e5ff;
+            border: 1px solid #00e5ff;
+            padding: 8px 15px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 0 10px #00e5ff;
+        }
+        #hint-btn:hover { background-color: #00e5ff; color: #000; }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #011122;
+            border: 1px solid #00e5ff;
+            padding: 15px;
+            width: 420px;
+            color: #00e5ff;
+            box-shadow: 0 0 15px #00e5ff;
+            z-index: 10;
+        }
+        .code-snippet { color: #fff; font-family: monospace; white-space: pre;}
+
+        /* 矩阵视图区 */
+        #matrix-world {
+            display: grid;
+            grid-template-columns: repeat(5, 70px);
+            grid-template-rows: repeat(5, 70px);
+            gap: 5px;
+            background: #011122;
+            padding: 15px;
+            border: 1px solid #00e5ff;
+            margin-bottom: 20px;
+            box-shadow: inset 0 0 20px #00e5ff;
+            position: relative;
+        }
+
+        .matrix-cell {
+            background-color: #001a2a;
+            border: 1px solid #005577;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            font-weight: bold;
+            color: #00e5ff;
+            position: relative;
+            transition: all 0.3s;
+        }
+        .matrix-cell::after {
+            content: attr(data-coord);
+            position: absolute;
+            bottom: 2px;
+            right: 2px;
+            font-size: 10px;
+            color: #005577;
+        }
+        
+        /* 成功找到后的高亮样式 */
+        .found {
+            background-color: #ff00ff !important;
+            color: #fff !important;
+            box-shadow: 0 0 20px #ff00ff;
+            border-color: #fff;
+            transform: scale(1.1);
+            z-index: 2;
+        }
+
+        /* 代码输入区 */
+        #editor {
+            background: #000;
+            padding: 15px;
+            border: 1px solid #00e5ff;
+            width: 700px;
+            display: flex;
+        }
+
+        .line-numbers { 
+            color: #005577; 
+            margin-right: 15px; 
+            text-align: right; 
+            user-select: none; 
+            line-height: 22px;
+        }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #00e5ff; 
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 16px;
+            width: 100%;
+            height: 280px;
+            outline: none;
+            resize: none;
+            line-height: 22px;
+        }
+
+        .controls { margin-top: 15px; display: flex; gap: 15px; }
+
+        button.run-btn {
+            padding: 10px 30px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #000;
+            background-color: #00e5ff;
+            border: none;
+            cursor: pointer;
+            box-shadow: 0 0 10px #00e5ff;
+        }
+        button.run-btn:hover { background-color: #00ffff; box-shadow: 0 0 20px #00ffff;}
+
+        button.rand-btn {
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #00e5ff;
+            background-color: #003344;
+            border: 1px solid #00e5ff;
+            cursor: pointer;
+        }
+        button.rand-btn:hover { background-color: #004455; }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 700px;
+            padding: 15px;
+            background: #000;
+            color: #00e5ff;
+            border: 1px solid #00e5ff;
+            font-size: 14px;
+            min-height: 40px;
+        }
+        .error { color: #ff0055 !important; border-color: #ff0055 !important; text-shadow: 0 0 5px #ff0055;}
+        .success { color: #ff00ff; text-shadow: 0 0 5px #ff00ff;}
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">[获取深网漫游指南]</button>
+    <div id="hint-box">
+        <strong>[系统提示：嵌套循环解析]</strong><br><br>
+        1. 外层循环遍历“行 (Row)”：<br>
+        <span class="code-snippet">for (let r = 0; r < matrix.length; r++) {</span><br><br>
+        2. 内层循环遍历当前行的“列 (Col)”：<br>
+        <span class="code-snippet">  for (let c = 0; c < matrix[r].length; c++) {</span><br><br>
+        3. 读取当前格子的数据：<br>
+        <span class="code-snippet">    if (matrix[r][c] === 99) {
+      // 找到了！返回一个包含 [行, 列] 的数组
+      return [r, c];
+    }
+  }
+}</span>
+    </div>
+
+    <h1>[Level 7] : 嵌套深潜 (Deep Matrix Scan)</h1>
+    <p>警告：密钥包 99 已丢失在 5x5 的二维数据矩阵中。</p>
+    <p class="instruction">任务：编写嵌套循环扫查 matrix[r][c]，找到 99，并 return 它的坐标 [r, c]。</p>
+
+    <div id="matrix-world"></div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11<br>12</div>
+        <textarea id="code-input" spellcheck="false">function findVIP(matrix) {
+    // 1. 外层循环：遍历每一行 (row)
+    
+    
+        // 2. 内层循环：遍历当前行里的每一列 (col)
+        
+        
+            // 3. 判断 matrix[row][col] 是否等于 99
+            // 如果是，return [row, col];
+            
+            
+}</textarea>
+    </div>
+
+    <div class="controls">
+        <button class="rand-btn" onclick="generateMatrix()">[打乱矩阵数据]</button>
+        <button class="run-btn" id="run-btn" onclick="runCode()">[执行扫描算法]</button>
+    </div>
+
+    <div id="console">> 建立神经连接... 截获 2D 矩阵。等待植入扫描脚本。</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        let currentMatrix = [];
+        let vipRow = 0;
+        let vipCol = 0;
+
+        // 生成随机 5x5 二维数组
+        function generateMatrix() {
+            currentMatrix = [];
+            
+            // 随机决定 99 的位置
+            vipRow = Math.floor(Math.random() * 5);
+            vipCol = Math.floor(Math.random() * 5);
+
+            for(let r = 0; r < 5; r++) {
+                let rowArray = [];
+                for(let c = 0; c < 5; c++) {
+                    if (r === vipRow && c === vipCol) {
+                        rowArray.push(99);
+                    } else {
+                        // 填充 10 到 98 之间的随机数
+                        rowArray.push(Math.floor(Math.random() * 89) + 10);
+                    }
+                }
+                currentMatrix.push(rowArray);
+            }
+            renderMatrix();
+            document.getElementById('console').innerHTML = `> 数据矩阵已重构。目标 [99] 位置已变更。`;
+            document.getElementById('console').className = '';
+        }
+
+        // 渲染二维数组到网格
+        function renderMatrix() {
+            const world = document.getElementById('matrix-world');
+            world.innerHTML = '';
+            for(let r = 0; r < currentMatrix.length; r++) {
+                for(let c = 0; c < currentMatrix[r].length; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'matrix-cell';
+                    cell.id = `cell-${r}-${c}`;
+                    cell.dataset.coord = `[${r},${c}]`;
+                    cell.innerText = currentMatrix[r][c];
+                    world.appendChild(cell);
+                }
+            }
+        }
+
+        function runCode() {
+            // 每次运行前先去除之前的高亮
+            document.querySelectorAll('.matrix-cell').forEach(el => el.classList.remove('found'));
+            
+            let userInput = document.getElementById('code-input').value;
+            let consoleOut = document.getElementById('console');
+            
+            try {
+                if(!userInput.includes('function findVIP(matrix)')) {
+                    throw new Error("非法篡改：请勿破坏函数定义头 `function findVIP(matrix)`。");
+                }
+                if(!userInput.includes('return')) {
+                    throw new Error("协议错误：你找到了吗？你的函数没有返回任何结果，必须 return 坐标数组！");
+                }
+
+                // 沙箱执行
+                let executableCode = userInput + "\nreturn findVIP(testMatrix);";
+                let executePlayerCode = new Function('testMatrix', executableCode);
+                
+                // 传入二维数组执行
+                let playerAnswer = executePlayerCode(currentMatrix);
+
+                // 检查玩家返回的是不是一个数组，并且坐标对不对
+                if (Array.isArray(playerAnswer) && playerAnswer.length === 2) {
+                    let pRow = playerAnswer[0];
+                    let pCol = playerAnswer[1];
+
+                    if (pRow === vipRow && pCol === vipCol) {
+                        consoleOut.className = 'success';
+                        consoleOut.innerHTML = `> 扫描完成！\n> 成功定位目标 99！它隐藏在 matrix[${pRow}][${pCol}] 中。\n> 坐标提取正确：[${pRow}, ${pCol}]。`;
+                        
+                        // 加上炫酷的高亮动画
+                        document.getElementById(`cell-${pRow}-${pCol}`).classList.add('found');
+                        
+                        setTimeout(() => alert("👑 难以置信！你成功驾驭了二维数组和嵌套循环。现在的你，已经具备了处理图像像素、游戏地图甚至简单大数据的底层能力！"), 300);
+                    } else {
+                        consoleOut.className = 'error';
+                        consoleOut.innerHTML = `> 定位失败！\n> 你的算法返回了坐标 [${pRow}, ${pCol}]，但那个位置的数据是 ${currentMatrix[pRow][pCol]}，不是 99！`;
+                    }
+                } else {
+                    consoleOut.className = 'error';
+                    consoleOut.innerHTML = `> 数据类型错误！\n> 你的函数返回了: ${JSON.stringify(playerAnswer)}。系统需要的是一个包含两个元素的数组，例如 [0, 1]。`;
+                }
+
+            } catch (error) {
+                consoleOut.className = 'error';
+                consoleOut.innerHTML = "> 运行时崩溃(CRASH) : " + error.message;
+            }
+        }
+
+        // 初始化
+        generateMatrix();
+    </script>
+</body>
+</html>

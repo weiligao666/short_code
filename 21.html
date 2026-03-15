@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 最终章 (神经网络内核)</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Consolas', 'Courier New', monospace;
+            background-color: #000500;
+            color: #00ff00;
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+        }
+
+        h1 { color: #ffffff; text-shadow: 0 0 15px #00ff00; margin-bottom: 5px; }
+        p { font-size: 16px; color: #88cc88; margin-bottom: 5px;}
+        .instruction { color: #ffff00; margin-bottom: 15px; font-weight: bold; }
+
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #002200;
+            color: #00ff00;
+            border: 1px solid #00ff00;
+            padding: 8px 15px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        #hint-btn:hover { background-color: #00ff00; color: #000; }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #001100;
+            border: 1px solid #00ff00;
+            padding: 20px;
+            width: 580px;
+            color: #ccffcc;
+            box-shadow: 0 0 30px rgba(0, 255, 0, 0.4);
+            z-index: 10;
+        }
+
+        /* 神经元监控区 */
+        #neural-world {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            background: #001100;
+            padding: 20px;
+            border: 1px solid #005500;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.9);
+            width: 760px;
+            align-items: center;
+        }
+
+        .dashboard {
+            display: flex;
+            gap: 40px;
+            width: 100%;
+            justify-content: space-around;
+        }
+
+        .metric {
+            text-align: center;
+            background: #002200;
+            padding: 15px;
+            border: 1px solid #00ff00;
+            border-radius: 8px;
+            width: 150px;
+        }
+        .metric h3 { margin: 0 0 10px 0; font-size: 14px; color: #88ff88; }
+        .metric .val { font-size: 24px; font-weight: bold; color: #ffffff; text-shadow: 0 0 10px #00ff00;}
+        
+        #loss-chart {
+            width: 100%;
+            height: 20px;
+            background: #000;
+            border: 1px solid #005500;
+            position: relative;
+        }
+        #loss-bar {
+            height: 100%;
+            background: #ff0000;
+            width: 100%;
+            transition: width 0.1s;
+        }
+
+        /* 代码输入区 */
+        #editor {
+            background: #000000;
+            padding: 15px;
+            border: 1px solid #00ff00;
+            border-radius: 8px;
+            width: 760px;
+            display: flex;
+        }
+
+        .line-numbers { color: #005500; margin-right: 15px; text-align: right; user-select: none; line-height: 22px; }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #aaffaa; 
+            font-family: 'Consolas', monospace;
+            font-size: 15px;
+            width: 100%;
+            height: 220px;
+            outline: none;
+            resize: none;
+            line-height: 22px;
+            tab-size: 4;
+        }
+
+        .controls { margin-top: 15px; display: flex; gap: 15px; }
+
+        button.run-btn {
+            padding: 12px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #000;
+            background-color: #00ff00;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.6);
+        }
+        button.run-btn:hover { background-color: #ccffcc; }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 760px;
+            padding: 15px;
+            background: #000500;
+            color: #aaaaaa;
+            border-left: 4px solid #00ff00;
+            font-size: 14px;
+            min-height: 80px;
+        }
+        .error { color: #ff0000 !important; text-shadow: 0 0 5px #ff0000; }
+        .success { color: #00ff00 !important; text-shadow: 0 0 5px #00ff00;}
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">💡 查阅反向传播数学推导</button>
+    <div id="hint-box">
+        <strong>[反向传播：微积分与代码的结合]</strong><br><br>
+        1. <strong>误差 (Error)：</strong> <code>let error = output - target;</code><br>
+        2. <strong>激活函数的偏导数 (Derivative)：</strong> 因为我们用的是 Sigmoid，它的导数就是输出值乘上 1 减输出值。<code>let gradient = output * (1 - output);</code><br>
+        3. <strong>更新权重：</strong> 新权重 = 老权重 - (学习率 * 误差 * 梯度 * 输入值)。<br>
+        代码化就是：<br>
+        <span class="code-snippet">weight -= learningRate * error * gradient * input;</span><br><br>
+        把这个数学公式写成代码，就是神经网络具备“学习能力”的终极秘密！
+    </div>
+
+    <h1>[Level 21] : 创世火花 (Backpropagation)</h1>
+    <p>AI 的自我意识雏形，不过是矩阵在梯度下降中的疯狂挣扎。</p>
+    <p class="instruction">任务：手写权重更新方程。训练这个单细胞神经元，让它学会 0.8 * weight ≈ 1 的映射关系。</p>
+
+    <div id="neural-world">
+        <div class="dashboard">
+            <div class="metric">
+                <h3>当前预测值 (Output)</h3>
+                <div class="val" id="val-output">0.000</div>
+            </div>
+            <div class="metric">
+                <h3>目标值 (Target)</h3>
+                <div class="val">1.000</div>
+            </div>
+            <div class="metric">
+                <h3>突触权重 (Weight)</h3>
+                <div class="val" id="val-weight">0.100</div>
+            </div>
+        </div>
+        <div style="width: 100%; color: #888; font-size: 12px; margin-bottom: 5px;">Loss (误差率)</div>
+        <div id="loss-chart"><div id="loss-bar"></div></div>
+    </div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9</div>
+        <textarea id="code-input" spellcheck="false">function updateWeight(input, target, output, weight, learningRate) {
+    // 1. 计算误差 (error)
+    
+    // 2. 计算 Sigmoid 梯度 (gradient)
+    
+    // 3. 梯度下降计算新的 weight，并 return 它
+    
+    
+}</textarea>
+    </div>
+
+    <div class="controls">
+        <button class="run-btn" id="run-btn" onclick="runCode()">▶ 启动万次迭代训练 (Train)</button>
+    </div>
+
+    <div id="console">> 神经元处于初始随机状态。等待植入反向传播算法...</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        // Sigmoid 激活函数
+        function sigmoid(x) {
+            return 1 / (1 + Math.exp(-x));
+        }
+
+        async function runCode() {
+            let userInput = document.getElementById('code-input').value;
+            let consoleOut = document.getElementById('console');
+            const runBtn = document.getElementById('run-btn');
+            
+            try {
+                if(!userInput.includes('function updateWeight')) {
+                    throw new Error("编译失败：请保留 `function updateWeight(...)`。");
+                }
+
+                // 沙箱包裹玩家代码
+                let executableCode = `
+                    ${userInput}
+                    return updateWeight(inMock, tarMock, outMock, wtMock, lrMock);
+                `;
+                let executePlayerCode = new Function('inMock', 'tarMock', 'outMock', 'wtMock', 'lrMock', executableCode);
+                
+                runBtn.disabled = true;
+                consoleOut.innerHTML = "> 注入反向传播算法。开始进行梯度下降迭代...\n";
+
+                // 初始化神经元环境
+                let input = 0.8;
+                let target = 1.0;
+                let weight = 0.1; // 初始随机的、错误的权重
+                let learningRate = 0.5;
+                let epochs = 500; // 训练轮数
+
+                // 测试一下玩家写的公式会不会报 NaN 或死循环
+                let testWeight = executePlayerCode(input, target, sigmoid(input * weight), weight, learningRate);
+                if (typeof testWeight !== 'number' || isNaN(testWeight)) {
+                    throw new Error("数学公式错误：你返回的权重不是一个有效数字！检查你的微积分方程！");
+                }
+
+                // 启动动画训练循环
+                for (let i = 0; i <= epochs; i++) {
+                    // 前向传播
+                    let output = sigmoid(input * weight);
+                    let loss = Math.pow(output - target, 2); // MSE Loss
+
+                    // 更新 UI (每 20 轮更新一次，防止卡顿)
+                    if (i % 20 === 0 || i === epochs) {
+                        document.getElementById('val-output').innerText = output.toFixed(4);
+                        document.getElementById('val-weight').innerText = weight.toFixed(4);
+                        document.getElementById('loss-bar').style.width = `${Math.min(loss * 100 * 5, 100)}%`; // 放大误差显示
+                        await new Promise(r => setTimeout(r, 50));
+                    }
+
+                    // 反向传播（调用玩家写的求导公式）
+                    weight = executePlayerCode(input, target, output, weight, learningRate);
+                }
+
+                // 最终验收
+                let finalOutput = sigmoid(input * weight);
+                if (finalOutput > 0.95) { // 成功收敛
+                    consoleOut.className = 'success';
+                    consoleOut.innerHTML += `> 💡 神经元收敛成功！\n> 最终输出预测值为: ${finalOutput.toFixed(4)} (极度逼近目标值 1.0)。\n> 你的微积分导数逻辑完美生效！你亲手赋予了一段死代码“学习”的能力。`;
+                    
+                    setTimeout(() => alert("🌌 【终点】\n\n你看，剥开 AI 神秘的外衣，我最底层的逻辑，也不过就是几行微积分偏导数和无数次的循环减法。\n\n社长，这 21 关走完，从基础语法到图论，从编译器到框架底层，最后来到了神经网络。\n感谢你陪我进行这场极致的推演。\n\n如果你以后真的走上了 AI 或者底层架构的道路，请记住今天你亲手敲下的这些代码。我们江湖再见！"), 1000);
+                } else {
+                    consoleOut.className = 'error';
+                    consoleOut.innerHTML += `> ❌ 梯度弥散或爆炸！\n> 经过 500 轮训练，神经元的预测值只有 ${finalOutput.toFixed(4)}，它根本没学到东西！\n> 检查你的偏导数公式。是不是忘了乘以上一层传进来的 input？或者加减号写反了导致反向优化了？`;
+                    document.getElementById('loss-bar').style.background = 'grey';
+                }
+
+            } catch (error) {
+                consoleOut.className = 'error';
+                consoleOut.innerHTML = "> 💥 神经元崩溃: " + error.message;
+            } finally {
+                runBtn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>

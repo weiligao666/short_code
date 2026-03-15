@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 第十六关·重制版 (精确响应式架构)</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Consolas', 'Courier New', monospace;
+            background-color: #0f172a;
+            color: #e2e8f0;
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+        }
+
+        h1 { color: #3b82f6; text-shadow: 0 0 15px rgba(59, 130, 246, 0.4); margin-bottom: 5px; }
+        p { font-size: 16px; color: #94a3b8; margin-bottom: 5px;}
+        .instruction { color: #f472b6; margin-bottom: 15px; font-weight: bold; }
+
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #1e3a8a;
+            color: #60a5fa;
+            border: 1px solid #60a5fa;
+            padding: 8px 15px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        #hint-btn:hover { background-color: #3b82f6; color: #fff; }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #0f172a;
+            border: 1px solid #3b82f6;
+            padding: 20px;
+            width: 580px;
+            color: #bfdbfe;
+            box-shadow: 0 0 25px rgba(59, 130, 246, 0.3);
+            z-index: 10;
+        }
+
+        /* 测试视图区 */
+        #test-world {
+            display: flex;
+            gap: 20px;
+            background: #1e293b;
+            padding: 20px;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            width: 760px;
+            justify-content: center;
+        }
+
+        .test-box {
+            background: #0f172a;
+            padding: 15px;
+            border-radius: 8px;
+            border: 2px solid #475569;
+            text-align: center;
+            flex: 1;
+        }
+        .test-box h3 { margin: 0 0 10px 0; color: #94a3b8; font-size: 16px;}
+        .count-val { font-size: 32px; font-weight: bold; color: #3b82f6; transition: 0.3s;}
+
+        /* 代码输入区 */
+        #editor {
+            background: #020617;
+            padding: 15px;
+            border: 1px solid #3b82f6;
+            border-radius: 8px;
+            width: 760px;
+            display: flex;
+        }
+
+        .line-numbers { color: #334155; margin-right: 15px; text-align: right; user-select: none; line-height: 22px; }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #93c5fd; 
+            font-family: 'Consolas', monospace;
+            font-size: 15px;
+            width: 100%;
+            height: 380px;
+            outline: none;
+            resize: none;
+            line-height: 22px;
+            tab-size: 4;
+        }
+
+        .controls { margin-top: 15px; display: flex; gap: 15px; }
+
+        button.run-btn {
+            padding: 12px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #fff;
+            background-color: #3b82f6;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.4);
+        }
+        button.run-btn:hover { background-color: #60a5fa; }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 760px;
+            padding: 15px;
+            background: #020617;
+            color: #94a3b8;
+            border-left: 4px solid #3b82f6;
+            font-size: 14px;
+            min-height: 80px;
+        }
+        .error { color: #f87171 !important; border-left-color: #f87171 !important; }
+        .success { color: #34d399; border-left-color: #34d399 !important;}
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">💡 Vue 3 源码级提示</button>
+    <div id="hint-box">
+        <strong>[Track (依赖收集) 逻辑]</strong><br>
+        1. 如果没有 <code>activeEffect</code>，直接 return。<br>
+        2. 从 <code>targetMap</code> 里找 <code>target</code> 对应的 <code>depsMap</code>。没有就 <code>new Map()</code> 放进去。<br>
+        3. 从 <code>depsMap</code> 里找 <code>key</code> 对应的 <code>dep</code> (Set)。没有就 <code>new Set()</code> 放进去。<br>
+        4. 把 <code>activeEffect</code> 加入到这个 <code>dep</code> 里！<br><br>
+        <strong>[Trigger (派发更新) 逻辑]</strong><br>
+        1. 从 <code>targetMap</code> 找 <code>target</code>，找不到说明没人依赖它，直接 return。<br>
+        2. 拿到 <code>depsMap</code>，再找 <code>key</code> 对应的 <code>dep</code>。<br>
+        3. 如果 <code>dep</code> 存在，遍历里面的每一个 effect 函数，执行它！
+    </div>
+
+    <h1>[Level 16 Redux] : 真正的造物主 (Vue 3 Reactivity)</h1>
+    <p>尤雨溪：全局 Set 太粗糙了，我们需要手术刀级别的精准更新。</p>
+    <p class="instruction">任务：实现 WeakMap -> Map -> Set 的三重嵌套结构。确保修改 A 属性时，绝不触发 B 属性的 effect！</p>
+
+    <div id="test-world">
+        <div class="test-box">
+            <h3>Effect A (依赖 state.a) 执行次数</h3>
+            <div class="count-val" id="count-a">0</div>
+        </div>
+        <div class="test-box">
+            <h3>Effect B (依赖 state.b) 执行次数</h3>
+            <div class="count-val" id="count-b">0</div>
+        </div>
+    </div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11<br>12<br>13<br>14<br>15<br>16<br>17<br>18<br>19</div>
+        <textarea id="code-input" spellcheck="false">const targetMap = new WeakMap();
+let activeEffect = null;
+
+function track(target, key) {
+    // 你的精确依赖收集逻辑
+    
+    
+}
+
+function trigger(target, key) {
+    // 你的精确派发更新逻辑
+    
+    
+}
+
+function reactive(target) {
+    return new Proxy(target, {
+        get(target, key, receiver) {
+            // 在这里调用 track
+            track(target, key);
+            return Reflect.get(target, key, receiver);
+        },
+        set(target, key, value, receiver) {
+            let res = Reflect.set(target, key, value, receiver);
+            // 在这里调用 trigger
+            trigger(target, key);
+            return res;
+        }
+    });
+}
+
+function effect(fn) {
+    activeEffect = fn;
+    fn();
+    activeEffect = null;
+}</textarea>
+    </div>
+
+    <div class="controls">
+        <button class="run-btn" id="run-btn" onclick="runCode()">▶ 运行精准响应式校验</button>
+    </div>
+
+    <div id="console">> 源码级沙箱已就绪。等待你的架构实现...</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        function logToConsole(msg, type="log") {
+            const consoleOut = document.getElementById('console');
+            const p = document.createElement('div');
+            p.className = type;
+            p.innerText = msg;
+            consoleOut.appendChild(p);
+            consoleOut.scrollTop = consoleOut.scrollHeight;
+        }
+
+        function updateUI(aCount, bCount) {
+            document.getElementById('count-a').innerText = aCount;
+            document.getElementById('count-b').innerText = bCount;
+        }
+
+        async function runCode() {
+            document.getElementById('console').innerHTML = '';
+            updateUI(0, 0);
+
+            let userInput = document.getElementById('code-input').value;
+            
+            try {
+                // 拼接用户的代码，并加上极其严苛的自动测试脚本
+                let executableCode = `
+                    ${userInput}
+
+                    // ====== 严苛的自动化测试用例 ======
+                    const state = reactive({ a: 1, b: 2 });
+                    let effectACount = 0;
+                    let effectBCount = 0;
+
+                    // Effect A 只依赖 state.a
+                    effect(() => {
+                        let dummy = state.a; 
+                        effectACount++;
+                        _updateHook(effectACount, effectBCount);
+                    });
+
+                    // Effect B 只依赖 state.b
+                    effect(() => {
+                        let dummy = state.b; 
+                        effectBCount++;
+                        _updateHook(effectACount, effectBCount);
+                    });
+
+                    return { state, getCounts: () => [effectACount, effectBCount] };
+                `;
+
+                // 将更新 DOM 的钩子注入给沙箱
+                let executePlayerCode = new Function('_updateHook', executableCode);
+                
+                let testHooks = executePlayerCode(updateUI);
+                let state = testHooks.state;
+                
+                let [countA, countB] = testHooks.getCounts();
+                if (countA !== 1 || countB !== 1) {
+                    throw new Error("初始化错误：effect 没有在绑定时被正确调用一次！");
+                }
+                logToConsole("> ✅ 初始化成功：Effect A 和 B 均执行了 1 次。");
+
+                await new Promise(r => setTimeout(r, 800));
+
+                logToConsole("> [精准度测试] 修改 state.a = 100...");
+                state.a = 100; // 核心测试点！
+
+                [countA, countB] = testHooks.getCounts();
+                
+                if (countA === 2 && countB === 1) {
+                    logToConsole("> ✅ 测试通过：只有 Effect A 重新执行了，Effect B 未受影响！", "success");
+                } else if (countA === 2 && countB === 2) {
+                    throw new Error("❌ 性能泄漏警告：你修改了 a，但依赖 b 的 effect 也跟着执行了！你的依赖追踪依然是全局一锅炖的！");
+                } else {
+                    throw new Error("❌ 更新失败：修改了数据，但对应的 effect 并没有被 trigger 唤醒！");
+                }
+
+                await new Promise(r => setTimeout(r, 800));
+
+                logToConsole("> [精准度测试] 修改 state.b = 200...");
+                state.b = 200;
+
+                [countA, countB] = testHooks.getCounts();
+
+                if (countA === 2 && countB === 2) {
+                    logToConsole("> 👑 架构重构成功！", "success");
+                    logToConsole("> 社长，你现在亲手写出的这套 WeakMap 嵌套逻辑，就是你在 Vue 3 源码的 reactivity/src/effect.ts 里能看到的最核心机制！", "success");
+                } else {
+                    throw new Error("❌ 第二次修改更新失败！");
+                }
+
+            } catch (error) {
+                logToConsole("> 💥 框架架构崩溃: " + error.message, "error");
+            }
+        }
+    </script>
+</body>
+</html>

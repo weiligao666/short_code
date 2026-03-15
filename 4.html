@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 第四关</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Courier New', Courier, monospace;
+            background-color: #1e1e1e;
+            color: #d4d4d4;
+            height: 100vh;
+            margin: 0;
+            padding-top: 30px;
+            position: relative;
+        }
+
+        h1 { color: #c586c0; margin-bottom: 5px; }
+        p { font-size: 16px; color: #9cdcfe; margin-bottom: 5px;}
+        .instruction { color: #ce9178; margin-bottom: 15px; font-weight: bold; }
+
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #ffcc00;
+            color: #333;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+        #hint-btn:hover { background-color: #ffdb4d; transform: scale(1.05); }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #252526;
+            border: 1px solid #ffcc00;
+            padding: 15px;
+            border-radius: 8px;
+            width: 350px;
+            color: #ccc;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.8);
+            z-index: 10;
+        }
+        .code-snippet { color: #4af626; font-family: monospace; white-space: pre;}
+
+        /* 动态地图视图区 */
+        #game-world {
+            display: flex;
+            gap: 5px;
+            background: #252526;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #333;
+            margin-bottom: 20px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+            min-width: 600px;
+            justify-content: center;
+        }
+
+        .cell {
+            width: 60px;
+            height: 60px;
+            background-color: #333;
+            border: 2px dashed #555;
+            border-radius: 8px;
+            font-size: 35px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: all 0.2s ease;
+        }
+
+        /* 代码输入区 */
+        #editor {
+            background: #000;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #444;
+            width: 650px;
+            display: flex;
+        }
+
+        .line-numbers { 
+            color: #858585; 
+            margin-right: 15px; 
+            text-align: right; 
+            user-select: none; 
+            line-height: 22px;
+        }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #dcdcaa; /* 函数名高亮色 */
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 16px;
+            width: 100%;
+            height: 220px;
+            outline: none;
+            resize: none;
+            line-height: 22px;
+        }
+
+        .controls { margin-top: 15px; display: flex; gap: 15px; }
+
+        button.run-btn {
+            padding: 10px 30px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #1e1e1e;
+            background-color: #4af626;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button.run-btn:hover { background-color: #3bd11e; }
+        button.run-btn:disabled { background-color: #555; cursor: not-allowed; }
+
+        button.rand-btn {
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            color: white;
+            background-color: #007acc;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button.rand-btn:hover { background-color: #005f9e; }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 650px;
+            padding: 15px;
+            background: #000;
+            color: #ccc;
+            border-left: 4px solid #4af626;
+            font-size: 14px;
+            min-height: 40px;
+            overflow-y: auto;
+            max-height: 150px;
+        }
+        .error { color: #f44336; border-left-color: #f44336 !important; }
+        .warning { color: #ffeb3b; border-left-color: #ffeb3b !important; }
+        .success { color: #4af626; }
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">💡 查看 API 与 While语法</button>
+    <div id="hint-box">
+        <strong>🤖 雷达与动作：</strong><br>
+        <code>robot.lookAhead()</code> : 返回 'empty', 'obstacle', 'battery'<br>
+        <code>robot.move()</code> : 向右走一格<br>
+        <code>robot.jump()</code> : 跳过面前一格<br><br>
+        <strong>💡 while 循环语法：</strong><br>
+        <span class="code-snippet">while (条件) {
+  // 只要条件成立，就会一直重复执行
+  // 注意：内部一定要有打破条件的动作，否则死循环！
+}</span><br><br>
+        <strong>思路提示：</strong> 只要前方不是电池，就继续循环；在循环里判断前方是空地还是障碍，决定走还是跳。最后别忘了走到电池上！
+    </div>
+
+    <h1>[Level 4] : 未知领航员 (Auto Pilot)</h1>
+    <p>任务：编写一个通用的自动驾驶函数，应对随机生成的未知地图。</p>
+    <p class="instruction">挑战：使用 while 循环动态探路。点击“刷新地图”测试你的算法健壮性。</p>
+
+    <div id="game-world">
+        </div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10</div>
+        <textarea id="code-input" spellcheck="false">function autoPilot(robot) {
+    // 只要前方不是电池，就一直执行探路逻辑
+    while (robot.lookAhead() !== 'battery') {
+        // 在这里补充 if-else 逻辑
+        
+        
+    }
+    // 跳出循环后，说明前方就是电池了，拿下它！
+    
+}</textarea>
+    </div>
+
+    <div class="controls">
+        <button class="rand-btn" onclick="generateMap()">🎲 刷新随机地图</button>
+        <button class="run-btn" id="run-btn" onclick="runCode()">▶ 部署并运行算法</button>
+    </div>
+
+    <div id="console">系统就绪。编写你的通用算法，并尝试刷新地图测试。</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        let mapState = [];
+        const mapSize = 9;
+
+        // 随机生成合理的地图布局（保证障碍物不相邻）
+        function generateMap() {
+            const layouts = [
+                ['🤖', '', '🚧', '', '', '🚧', '', '', '🔋'],
+                ['🤖', '🚧', '', '', '🚧', '', '🚧', '', '🔋'],
+                ['🤖', '', '', '🚧', '', '🚧', '', '', '🔋'],
+                ['🤖', '', '🚧', '', '', '', '🚧', '', '🔋'],
+                ['🤖', '', '', '', '🚧', '', '', '', '🔋']
+            ];
+            mapState = layouts[Math.floor(Math.random() * layouts.length)].slice();
+            renderMap();
+            document.getElementById('console').innerHTML = "地图已刷新，算法准备就绪。";
+            document.getElementById('console').className = '';
+        }
+
+        function renderMap() {
+            const world = document.getElementById('game-world');
+            world.innerHTML = '';
+            for(let i=0; i<mapSize; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                cell.id = 'cell-' + i;
+                cell.innerText = mapState[i];
+                world.appendChild(cell);
+            }
+        }
+
+        async function playActions(actions, finalSuccess) {
+            const runBtn = document.getElementById('run-btn');
+            runBtn.disabled = true;
+            
+            let currentPos = 0;
+            for (let act of actions) {
+                // 清理旧位置
+                let originalTile = mapState[currentPos];
+                document.getElementById('cell-' + currentPos).innerHTML = (originalTile === '🚧') ? '🚧' : (originalTile === '🔋') ? '🔋' : '';
+                
+                // 更新新位置
+                currentPos = act.to;
+                document.getElementById('cell-' + currentPos).innerHTML = '🤖';
+                
+                await new Promise(r => setTimeout(r, 400));
+            }
+            
+            runBtn.disabled = false;
+            if (finalSuccess) {
+                setTimeout(() => alert("🏅 膜拜大佬！你成功编写了一个高鲁棒性的自动寻路算法！这已经是专业级程序员的思维了！"), 200);
+            }
+        }
+
+        function runCode() {
+            // 每次运行前重新渲染当前地图，清除之前的残影
+            renderMap();
+            let userInput = document.getElementById('code-input').value;
+            let consoleOut = document.getElementById('console');
+            let actionQueue = [];
+            
+            // 构建安全的虚拟机器人 API
+            let robotMock = {
+                pos: 0,
+                operations: 0,
+                checkOverload: function() {
+                    this.operations++;
+                    if(this.operations > 100) throw new Error("过载保护触发：陷入死循环或操作超限 (100次)！请检查 while 循环的条件和移动逻辑。");
+                },
+                lookAhead: function() {
+                    this.checkOverload();
+                    if (this.pos + 1 >= mapSize) return 'wall';
+                    let next = mapState[this.pos + 1];
+                    if (next === '🚧') return 'obstacle';
+                    if (next === '🔋') return 'battery';
+                    return 'empty';
+                },
+                move: function() {
+                    this.checkOverload();
+                    if (this.pos + 1 >= mapSize) throw new Error("越界异常：机器人撞墙了！");
+                    if (mapState[this.pos + 1] === '🚧') throw new Error("碰撞异常：💥 直接撞上了障碍物！");
+                    this.pos += 1;
+                    actionQueue.push({ type: 'move', to: this.pos });
+                },
+                jump: function() {
+                    this.checkOverload();
+                    if (this.pos + 2 >= mapSize) throw new Error("越界异常：跳出地图外了！");
+                    if (mapState[this.pos + 2] === '🚧') throw new Error("碰撞异常：💥 跳跃落地时踩中了另一个障碍物！");
+                    this.pos += 2;
+                    actionQueue.push({ type: 'jump', to: this.pos });
+                }
+            };
+
+            try {
+                // 检测用户是否定义了 autoPilot 函数
+                if(!userInput.includes('function autoPilot')) {
+                    throw new Error("语法错误：请勿删除函数定义头 `function autoPilot(robot)`。");
+                }
+
+                // 组装可执行代码：定义用户的函数，并立刻执行它
+                let executableCode = userInput + "\nautoPilot(robotMock);";
+                let executePlayerCode = new Function('robotMock', executableCode);
+                
+                executePlayerCode(robotMock); // 核心执行点
+
+                // 判断最终结果
+                if (mapState[robotMock.pos] === '🔋') {
+                    consoleOut.className = 'success';
+                    consoleOut.innerHTML = "> 算法编译通过并执行完毕！未发现异常。<br>> 正在将动作队列同步至终端动画...";
+                    playActions(actionQueue, true);
+                } else {
+                    consoleOut.className = 'warning';
+                    consoleOut.innerHTML = `> 算法执行完毕，但机器人停在了第 ${robotMock.pos} 格。没有拿到电池！`;
+                    playActions(actionQueue, false);
+                }
+
+            } catch (error) {
+                consoleOut.className = 'error';
+                consoleOut.innerHTML = "> 🔴 [运行时恐慌] " + error.message;
+            }
+        }
+
+        // 初始化
+        generateMap();
+    </script>
+</body>
+</html>

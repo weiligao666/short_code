@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 第九关 (异步时空)</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Courier New', Courier, monospace;
+            background-color: #0d0221;
+            color: #00ffcc;
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+            position: relative;
+        }
+
+        h1 { color: #bf00ff; text-shadow: 0 0 10px #bf00ff; margin-bottom: 5px; }
+        p { font-size: 16px; color: #00ccff; margin-bottom: 5px;}
+        .instruction { color: #ffcc00; margin-bottom: 15px; font-weight: bold; }
+
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #26004d;
+            color: #bf00ff;
+            border: 1px solid #bf00ff;
+            padding: 8px 15px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 0 10px #bf00ff;
+            transition: 0.3s;
+        }
+        #hint-btn:hover { background-color: #bf00ff; color: #fff; }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #1a0033;
+            border: 1px solid #bf00ff;
+            padding: 15px;
+            width: 450px;
+            color: #e6b3ff;
+            box-shadow: 0 0 20px #bf00ff;
+            z-index: 10;
+        }
+        .code-snippet { color: #00ffcc; font-family: monospace; white-space: pre;}
+
+        /* 网络节点视图区 */
+        #network-world {
+            display: flex;
+            gap: 30px;
+            background: #110022;
+            padding: 30px;
+            border: 1px solid #bf00ff;
+            margin-bottom: 20px;
+            box-shadow: inset 0 0 30px #bf00ff;
+            width: 640px;
+            justify-content: center;
+        }
+
+        .server-node {
+            width: 80px;
+            height: 80px;
+            background-color: #26004d;
+            border: 2px solid #5900b3;
+            border-radius: 50%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            color: #bf00ff;
+            position: relative;
+            box-shadow: 0 0 15px #5900b3;
+        }
+        .server-node.loading {
+            border-color: #ffcc00;
+            color: #ffcc00;
+            box-shadow: 0 0 20px #ffcc00;
+            animation: pulse 1s infinite;
+        }
+        .server-node.done {
+            border-color: #00ffcc;
+            color: #00ffcc;
+            background-color: #003322;
+            box-shadow: 0 0 20px #00ffcc;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 204, 0, 0.7); }
+            70% { transform: scale(1.05); box-shadow: 0 0 0 10px rgba(255, 204, 0, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 204, 0, 0); }
+        }
+
+        /* 代码输入区 */
+        #editor {
+            background: #000;
+            padding: 15px;
+            border: 1px solid #00ffcc;
+            width: 700px;
+            display: flex;
+        }
+
+        .line-numbers { color: #006644; margin-right: 15px; text-align: right; user-select: none; line-height: 22px; }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #00ffcc; 
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 16px;
+            width: 100%;
+            height: 240px;
+            outline: none;
+            resize: none;
+            line-height: 22px;
+        }
+
+        .controls { margin-top: 15px; display: flex; gap: 15px; }
+
+        button.run-btn {
+            padding: 12px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #000;
+            background-color: #00ffcc;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            box-shadow: 0 0 15px #00ffcc;
+        }
+        button.run-btn:hover { background-color: #00ccaa; }
+        button.run-btn:disabled { background-color: #333; color: #666; box-shadow: none; cursor: not-allowed; }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 700px;
+            padding: 15px;
+            background: #000;
+            color: #00ffcc;
+            border: 1px solid #00ffcc;
+            font-size: 14px;
+            min-height: 100px;
+            max-height: 150px;
+            overflow-y: auto;
+        }
+        .error { color: #ff3366 !important; border-color: #ff3366 !important; text-shadow: 0 0 5px #ff3366;}
+        .success { color: #bf00ff; text-shadow: 0 0 5px #bf00ff;}
+        .log { color: #cccccc; }
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">[时间领主手册 (提示)]</button>
+    <div id="hint-box">
+        <strong>[系统提示：操纵异步时间线]</strong><br><br>
+        1. 当一个动作需要花时间时（比如下载），它会返回一个 <code>Promise</code>（承诺未来会给你数据）。<br><br>
+        2. 如果你直接写 <code>let k1 = server.download(1);</code>，k1 里装的不是数据，而是一个“承诺”。<br><br>
+        3. <strong>魔法指令 await：</strong> 在它前面加上 await，强制代码在这里停下来，直到数据真的下载完再往下走！<br>
+        <span class="code-snippet">let k1 = await server.download(1);</span><br><br>
+        4. 把三个片段拼接起来并 return：<br>
+        <code>return k1 + k2 + k3;</code>
+    </div>
+
+    <h1>[Level 9] : 异步时间线 (Async & Await)</h1>
+    <p>警告：密钥被拆分在 3 个高延迟的远程服务器中。</p>
+    <p class="instruction">任务：使用 await 强制时间线同步。按顺序下载 server.download(1), (2), (3)，拼接成完整字符串并 return。</p>
+
+    <div id="network-world">
+        <div class="server-node" id="node-1">S-1<br>---</div>
+        <div class="server-node" id="node-2">S-2<br>---</div>
+        <div class="server-node" id="node-3">S-3<br>---</div>
+    </div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10</div>
+        <textarea id="code-input" spellcheck="false">async function hackServers(server) {
+    // 1. 等待服务器 1 下载完毕，并存入变量
+    
+    // 2. 等待服务器 2 下载完毕，并存入变量
+    
+    // 3. 等待服务器 3 下载完毕，并存入变量
+    
+    // 4. 将三个字符串使用 + 号连接起来并 return
+    
+}</textarea>
+    </div>
+
+    <div class="controls">
+        <button class="run-btn" id="run-btn" onclick="runCode()">[▶ 启动异步入侵]</button>
+    </div>
+
+    <div id="console">> 系统已连接至星际网络。等待编写异步提取逻辑...</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        function logToConsole(msg, type="log") {
+            const consoleOut = document.getElementById('console');
+            const p = document.createElement('div');
+            p.className = type;
+            p.innerText = msg;
+            consoleOut.appendChild(p);
+            consoleOut.scrollTop = consoleOut.scrollHeight; // 自动滚动到底部
+        }
+
+        // 清理 UI 状态
+        function resetUI() {
+            document.getElementById('console').innerHTML = '';
+            for(let i=1; i<=3; i++) {
+                const node = document.getElementById('node-'+i);
+                node.className = 'server-node';
+                node.innerHTML = `S-${i}<br>---`;
+            }
+        }
+
+        async function runCode() {
+            resetUI();
+            let userInput = document.getElementById('code-input').value;
+            const runBtn = document.getElementById('run-btn');
+            runBtn.disabled = true;
+            runBtn.innerText = "[正在操纵时间线...]";
+            
+            // 构造模拟的网络服务器对象
+            const serverMock = {
+                download: function(id) {
+                    return new Promise(resolve => {
+                        logToConsole(`> [发起请求] 正在连接服务器 S-${id}...`);
+                        const node = document.getElementById('node-'+id);
+                        node.classList.add('loading');
+                        
+                        // 模拟 1 到 2.5 秒的随机网络延迟
+                        const delay = Math.floor(Math.random() * 1500) + 1000; 
+                        
+                        setTimeout(() => {
+                            logToConsole(`> [下载完成] 服务器 S-${id} 响应耗时 ${delay}ms`, 'success');
+                            node.classList.remove('loading');
+                            node.classList.add('done');
+                            node.innerHTML = `S-${id}<br>OK`;
+                            resolve(`[FRAG_${id}]`); // 真正返回的数据
+                        }, delay);
+                    });
+                }
+            };
+
+            try {
+                if(!userInput.includes('async function hackServers(server)')) {
+                    throw new Error("非法篡改：必须保留 `async function hackServers(server)` 定义！");
+                }
+
+                // 使用专门用于解析异步函数的构造器
+                const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
+                
+                // 拼接可执行代码，注意我们要用 await 去接收玩家的 return 结果
+                let executableCode = userInput + "\nreturn await hackServers(serverMock);";
+                let executePlayerCode = new AsyncFunction('serverMock', executableCode);
+                
+                logToConsole("> 执行器启动。追踪网络封包中...");
+                
+                // 真正执行玩家的代码（此处会卡住等待玩家的 await）
+                let playerAnswer = await executePlayerCode(serverMock);
+
+                // 判断玩家结果
+                // 如果玩家忘记写 await，playerAnswer 里拿到的将是 "[object Promise][object Promise][object Promise]"
+                if (playerAnswer === "[FRAG_1][FRAG_2][FRAG_3]") {
+                    logToConsole(`\n> 👑 终极解锁成功！完整密钥为: ${playerAnswer}`, 'success');
+                    setTimeout(() => alert("⏳ 恭喜！你成功跨越了异步时空！现在你已经完全理解了现代前端/后端与数据库、API 交互的核心命脉！"), 500);
+                } else if (typeof playerAnswer === 'string' && playerAnswer.includes('Promise')) {
+                    logToConsole(`\n> 💥 致命错误！组装失败！\n你拿到的数据是: ${playerAnswer}。\n原因：你没有使用 'await' 等待下载完成！代码在数据没回来前就跑完了！`, 'error');
+                } else {
+                    logToConsole(`\n> ❌ 组装错误！你返回的是: ${playerAnswer}。正确格式应为 [FRAG_1][FRAG_2][FRAG_3]`, 'error');
+                }
+
+            } catch (error) {
+                logToConsole(`> 🔴 语法或运行时恐慌: ${error.message}`, 'error');
+            } finally {
+                runBtn.disabled = false;
+                runBtn.innerText = "[▶ 启动异步入侵]";
+            }
+        }
+    </script>
+</body>
+</html>

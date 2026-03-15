@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 第三关</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Courier New', Courier, monospace;
+            background-color: #1e1e1e;
+            color: #d4d4d4;
+            height: 100vh;
+            margin: 0;
+            padding-top: 40px;
+            position: relative;
+        }
+
+        h1 { color: #569cd6; margin-bottom: 5px; }
+        p { font-size: 16px; color: #9cdcfe; margin-bottom: 5px;}
+        .instruction { color: #ce9178; margin-bottom: 15px; font-weight: bold; }
+
+        /* 提示按钮和弹窗 */
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #ffcc00;
+            color: #333;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+        #hint-btn:hover { background-color: #ffdb4d; transform: scale(1.05); }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #252526;
+            border: 1px solid #ffcc00;
+            padding: 15px;
+            border-radius: 8px;
+            width: 300px;
+            color: #ccc;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.8);
+            z-index: 10;
+        }
+        .code-snippet { color: #4af626; font-family: monospace; white-space: pre;}
+
+        /* 游戏视图区 */
+        #game-world {
+            display: flex;
+            gap: 10px;
+            background: #252526;
+            padding: 20px;
+            border-radius: 8px;
+            border: 1px solid #333;
+            margin-bottom: 20px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+        }
+
+        .cell {
+            width: 70px;
+            height: 70px;
+            background-color: #333;
+            border: 2px dashed #555;
+            border-radius: 8px;
+            font-size: 40px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: all 0.3s ease;
+        }
+
+        /* 代码输入区 */
+        #editor {
+            background: #000;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #444;
+            width: 600px;
+            display: flex;
+        }
+
+        .line-numbers { 
+            color: #858585; 
+            margin-right: 15px; 
+            text-align: right; 
+            user-select: none; 
+            line-height: 22px;
+        }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #ce9178; 
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 16px;
+            width: 100%;
+            height: 180px;
+            outline: none;
+            resize: none;
+            line-height: 22px;
+        }
+
+        button.run-btn {
+            margin-top: 15px;
+            padding: 10px 30px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #1e1e1e;
+            background-color: #4af626;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button.run-btn:hover { background-color: #3bd11e; }
+        button.run-btn:disabled { background-color: #555; cursor: not-allowed; }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 600px;
+            padding: 15px;
+            background: #000;
+            color: #ccc;
+            border-left: 4px solid #4af626;
+            font-size: 14px;
+            min-height: 40px;
+        }
+        .error { color: #f44336; border-left-color: #f44336 !important; }
+        .warning { color: #ffeb3b; border-left-color: #ffeb3b !important; }
+        .success { color: #4af626; }
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">💡 查看 API 与语法</button>
+    <div id="hint-box">
+        <strong>🤖 机器人 API 手册：</strong><br>
+        <code>robot.moveRight()</code> : 向右走一格<br>
+        <code>robot.jump()</code> : 跳过面前的一格<br>
+        <code>robot.detect()</code> : 如果面前是障碍物 🚧，返回 true<br><br>
+        <strong>💡 if-else 语法：</strong><br>
+        <span class="code-snippet">if (条件) {
+  // 条件成立时执行
+} else {
+  // 条件不成立时执行
+}</span>
+    </div>
+
+    <h1>[Level 3] : 避障逻辑</h1>
+    <p>任务：前方检测到 🚧 障碍物！编写自动避障程序，让机器人到达电池处。</p>
+    <p class="instruction">要求：结合 for 循环和 if-else 判断来实现。</p>
+
+    <div id="game-world">
+        <div class="cell" id="cell-0">🤖</div>
+        <div class="cell" id="cell-1"></div>
+        <div class="cell" id="cell-2">🚧</div>
+        <div class="cell" id="cell-3"></div>
+        <div class="cell" id="cell-4">🔋</div>
+    </div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8</div>
+        <textarea id="code-input" spellcheck="false">for (let i = 0; i < 3; i++) {
+    // 请在此处编写 if-else 判断逻辑
+    
+    
+    
+}</textarea>
+    </div>
+
+    <button class="run-btn" id="run-btn" onclick="runCode()">▶ 运行代码 (Run)</button>
+
+    <div id="console">系统就绪。等待执行...</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        // 重置地图视觉
+        function resetMap() {
+            const mapData = ['🤖', '', '🚧', '', '🔋'];
+            for(let i=0; i<5; i++) {
+                document.getElementById('cell-' + i).innerHTML = mapData[i];
+            }
+        }
+
+        // 动画播放器
+        async function playActions(actions, finalSuccess) {
+            const runBtn = document.getElementById('run-btn');
+            runBtn.disabled = true;
+            
+            let currentPos = 0;
+            for (let act of actions) {
+                // 清除当前格子的机器人，还原地形
+                document.getElementById('cell-' + currentPos).innerHTML = (currentPos === 2) ? '🚧' : (currentPos === 4) ? '🔋' : '';
+                
+                // 更新位置
+                currentPos = act.to;
+                
+                // 绘制新位置的机器人
+                document.getElementById('cell-' + currentPos).innerHTML = '🤖';
+                
+                await new Promise(r => setTimeout(r, 600)); // 动画间隔
+            }
+            
+            runBtn.disabled = false;
+            if (finalSuccess) {
+                setTimeout(() => alert("🎉 太精彩了！你写出了完美的避障算法！"), 200);
+            }
+        }
+
+        function runCode() {
+            resetMap();
+            let userInput = document.getElementById('code-input').value;
+            let consoleOut = document.getElementById('console');
+            
+            // 真实运行环境准备
+            let actionQueue = [];
+            let mapState = ['start', 'empty', 'obstacle', 'empty', 'battery'];
+            
+            let robotMock = {
+                pos: 0,
+                detect: function() { 
+                    return mapState[this.pos + 1] === 'obstacle'; 
+                },
+                moveRight: function() {
+                    if (this.pos + 1 > 4) throw new Error("越界错误：机器人撞到了地图边缘！");
+                    if (mapState[this.pos + 1] === 'obstacle') throw new Error("碰撞错误：💥 机器人撞毁在了障碍物上！请使用 jump()。");
+                    this.pos += 1;
+                    actionQueue.push({ type: 'move', to: this.pos });
+                },
+                jump: function() {
+                    if (this.pos + 2 > 4) throw new Error("越界错误：跳得太远了，掉出了地图！");
+                    this.pos += 2;
+                    actionQueue.push({ type: 'jump', to: this.pos });
+                }
+            };
+
+            try {
+                // 安全性：防止玩家写死循环卡死浏览器
+                if(userInput.includes('while')) throw new Error("为了安全，本关卡禁用了 while 循环，请使用 for 循环。");
+
+                // 【高能预警】这里使用了 new Function 动态执行玩家编写的代码！
+                // 这就是现代网页代码编辑器（如 LeetCode）底层逻辑的极简版。
+                let executePlayerCode = new Function('robot', userInput);
+                executePlayerCode(robotMock); // 执行！
+
+                // 检查执行结果
+                if (robotMock.pos === 4) {
+                    consoleOut.className = 'success';
+                    consoleOut.innerHTML = "> 编译通过！算法执行成功，正在回放机器人动作...";
+                    playActions(actionQueue, true);
+                } else {
+                    consoleOut.className = 'warning';
+                    consoleOut.innerHTML = `> 代码运行完毕。但机器人停在了第 ${robotMock.pos} 格，没有拿到电池。再检查一下逻辑？`;
+                    playActions(actionQueue, false);
+                }
+
+            } catch (error) {
+                // 捕获玩家代码里的报错或我们抛出的碰撞错误
+                consoleOut.className = 'error';
+                consoleOut.innerHTML = "> 运行时错误：" + error.message;
+            }
+        }
+    </script>
+</body>
+</html>

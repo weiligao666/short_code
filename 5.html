@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 第五关</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Courier New', Courier, monospace;
+            background-color: #0d1117; /* GitHub深色主题背景 */
+            color: #c9d1d9;
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+            position: relative;
+        }
+
+        h1 { color: #58a6ff; margin-bottom: 5px; }
+        p { font-size: 16px; color: #8b949e; margin-bottom: 5px;}
+        .instruction { color: #ff7b72; margin-bottom: 15px; font-weight: bold; }
+
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #238636;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+        #hint-btn:hover { background-color: #2ea043; }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #161b22;
+            border: 1px solid #30363d;
+            padding: 15px;
+            border-radius: 8px;
+            width: 380px;
+            color: #c9d1d9;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.8);
+            z-index: 10;
+        }
+        .code-snippet { color: #a5d6ff; font-family: monospace; white-space: pre;}
+
+        /* 二维网格视图区 */
+        #game-world {
+            display: grid;
+            grid-template-columns: repeat(5, 60px);
+            grid-template-rows: repeat(5, 60px);
+            gap: 4px;
+            background: #161b22;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #30363d;
+            margin-bottom: 20px;
+            box-shadow: 0 0 20px rgba(88, 166, 255, 0.1);
+            position: relative;
+        }
+
+        .cell {
+            background-color: #21262d;
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            font-size: 30px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: background-color 0.2s;
+            color: #8b949e;
+            font-size: 12px;
+        }
+        /* 坐标提示 */
+        .cell::after { content: attr(data-coord); position: absolute; font-size: 10px; opacity: 0.3; pointer-events: none;}
+
+        .robot { font-size: 35px; z-index: 2; text-shadow: 0 0 10px #58a6ff; }
+        .battery { font-size: 35px; z-index: 1; text-shadow: 0 0 10px #3fb950; }
+
+        /* 代码输入区 */
+        #editor {
+            background: #0d1117;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #30363d;
+            width: 700px;
+            display: flex;
+        }
+
+        .line-numbers { 
+            color: #484f58; 
+            margin-right: 15px; 
+            text-align: right; 
+            user-select: none; 
+            line-height: 22px;
+        }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #d2a8ff; 
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 16px;
+            width: 100%;
+            height: 240px;
+            outline: none;
+            resize: none;
+            line-height: 22px;
+        }
+
+        .controls { margin-top: 15px; display: flex; gap: 15px; }
+
+        button.run-btn {
+            padding: 10px 30px;
+            font-size: 16px;
+            font-weight: bold;
+            color: white;
+            background-color: #238636;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        button.run-btn:hover { background-color: #2ea043; }
+        button.run-btn:disabled { background-color: #21262d; color: #8b949e; cursor: not-allowed; }
+
+        button.rand-btn {
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #c9d1d9;
+            background-color: #21262d;
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        button.rand-btn:hover { background-color: #30363d; }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 700px;
+            padding: 15px;
+            background: #010409;
+            color: #8b949e;
+            border-left: 4px solid #58a6ff;
+            font-size: 14px;
+            min-height: 40px;
+            border-radius: 0 8px 8px 0;
+        }
+        .error { color: #f85149; border-left-color: #f85149 !important; }
+        .success { color: #3fb950; border-left-color: #3fb950 !important; }
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">💡 查看坐标系与 API</button>
+    <div id="hint-box">
+        <strong>🧭 对象坐标属性 (Properties)：</strong><br>
+        <code>robot.x</code>, <code>robot.y</code> (机器人坐标)<br>
+        <code>battery.x</code>, <code>battery.y</code> (目标坐标)<br><br>
+        <strong>🤖 移动方法 (Methods)：</strong><br>
+        <code>robot.goUp()</code> : Y减1<br>
+        <code>robot.goDown()</code> : Y加1<br>
+        <code>robot.goLeft()</code> : X减1<br>
+        <code>robot.goRight()</code> : X加1<br><br>
+        <strong>💡 算法思路：</strong><br>
+        只要机器人的坐标不等于电池的坐标（使用 <code>||</code> 或判断），就进入循环。在循环里，比较 <code>robot.x</code> 和 <code>battery.x</code> 决定左右走，比较 <code>y</code> 决定上下走。
+    </div>
+
+    <h1>[Level 5] : 矩阵导航 (2D Matrix Navigation)</h1>
+    <p>任务：系统向你开放了对象的内存地址。读取对象坐标，编写追踪算法。</p>
+    <p class="instruction">挑战：在 5x5 的二维数组中，让机器人(0,0)精准制导至随机刷新的电池处。</p>
+
+    <div id="game-world"></div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11</div>
+        <textarea id="code-input" spellcheck="false">function navigate(robot, battery) {
+    // 当机器人坐标还没有和电池重合时
+    while (robot.x !== battery.x || robot.y !== battery.y) {
+        
+        // 请在此处编写比较坐标和移动的逻辑
+        // 提示：if (robot.x < battery.x) { ... }
+        
+        
+    }
+}</textarea>
+    </div>
+
+    <div class="controls">
+        <button class="rand-btn" onclick="generateMap()">🎲 刷新目标坐标</button>
+        <button class="run-btn" id="run-btn" onclick="runCode()">▶ 编译并执行制导系统</button>
+    </div>
+
+    <div id="console">系统就绪。左上角坐标为 (0,0)，向右X增加，向下Y增加。</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        let startPos = { x: 0, y: 0 };
+        let targetPos = { x: 4, y: 4 };
+
+        // 动态生成 5x5 网格和坐标
+        function initGrid() {
+            const world = document.getElementById('game-world');
+            world.innerHTML = '';
+            for(let y = 0; y < 5; y++) {
+                for(let x = 0; x < 5; x++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.id = `cell-${x}-${y}`;
+                    cell.dataset.coord = `${x},${y}`; // 视觉小彩蛋：隐约显示坐标
+                    world.appendChild(cell);
+                }
+            }
+        }
+
+        // 随机生成电池位置，确保不在原点
+        function generateMap() {
+            startPos = { x: 0, y: 0 };
+            do {
+                targetPos.x = Math.floor(Math.random() * 5);
+                targetPos.y = Math.floor(Math.random() * 5);
+            } while (targetPos.x === 0 && targetPos.y === 0);
+            
+            renderEntities(startPos.x, startPos.y);
+            document.getElementById('console').innerHTML = `> 雷达扫描完毕。目标已刷新至坐标 (${targetPos.x}, ${targetPos.y})。`;
+            document.getElementById('console').className = '';
+        }
+
+        function renderEntities(robX, robY) {
+            // 清理旧实体
+            document.querySelectorAll('.cell').forEach(c => c.innerHTML = '');
+            // 绘制新实体
+            document.getElementById(`cell-${targetPos.x}-${targetPos.y}`).innerHTML = '<div class="battery">🔋</div>';
+            
+            // 机器人覆盖在上面，如果是同一个格子则显示合体
+            const rCell = document.getElementById(`cell-${robX}-${robY}`);
+            if (robX === targetPos.x && robY === targetPos.y) {
+                rCell.innerHTML = '<div class="robot">🤖🔋</div>';
+            } else {
+                rCell.innerHTML = '<div class="robot">🤖</div>';
+            }
+        }
+
+        async function playActions(actions, finalSuccess) {
+            const runBtn = document.getElementById('run-btn');
+            runBtn.disabled = true;
+            
+            let curX = startPos.x;
+            let curY = startPos.y;
+            
+            for (let act of actions) {
+                curX = act.x;
+                curY = act.y;
+                renderEntities(curX, curY);
+                // 动画延迟
+                await new Promise(r => setTimeout(r, 300));
+            }
+            
+            runBtn.disabled = false;
+            if (finalSuccess) {
+                setTimeout(() => alert("🎖️ 绝杀！你成功掌握了对象属性调用和二维空间算法。这已经是计算机图形学和游戏开发的基础底层逻辑了！"), 200);
+            }
+        }
+
+        function runCode() {
+            renderEntities(startPos.x, startPos.y);
+            let userInput = document.getElementById('code-input').value;
+            let consoleOut = document.getElementById('console');
+            let actionQueue = [];
+            
+            // 创建安全沙箱中的虚拟对象
+            let robotMock = {
+                x: startPos.x,
+                y: startPos.y,
+                ops: 0,
+                checkOps: function() {
+                    this.ops++;
+                    if(this.ops > 50) throw new Error("引擎过载：超过50次移动！你可能陷入了坐标对比死循环，请检查逻辑。");
+                },
+                goUp: function() { this.checkOps(); this.y--; this.verify(); actionQueue.push({x: this.y, y: this.y, x: this.x, y: this.y}); },
+                goDown: function() { this.checkOps(); this.y++; this.verify(); actionQueue.push({x: this.x, y: this.y}); },
+                goLeft: function() { this.checkOps(); this.x--; this.verify(); actionQueue.push({x: this.x, y: this.y}); },
+                goRight: function() { this.checkOps(); this.x++; this.verify(); actionQueue.push({x: this.x, y: this.y}); },
+                verify: function() {
+                    if(this.x < 0 || this.x > 4 || this.y < 0 || this.y > 4) {
+                        throw new Error(`导航失误：坐标 (${this.x}, ${this.y}) 超出矩阵边界，机器人坠毁！`);
+                    }
+                }
+            };
+
+            let batteryMock = { x: targetPos.x, y: targetPos.y };
+
+            try {
+                if(!userInput.includes('function navigate')) throw new Error("语法错误：请勿修改 `function navigate(robot, battery)` 结构。");
+
+                // 将玩家代码与执行指令组装
+                let executableCode = userInput + "\nnavigate(robotMock, batteryMock);";
+                let executePlayerCode = new Function('robotMock', 'batteryMock', executableCode);
+                
+                // 执行沙箱代码
+                executePlayerCode(robotMock, batteryMock);
+
+                // 校验最终坐标
+                if (robotMock.x === batteryMock.x && robotMock.y === batteryMock.y) {
+                    consoleOut.className = 'success';
+                    consoleOut.innerHTML = `> 坐标匹配成功。正在向 (${batteryMock.x}, ${batteryMock.y}) 执行移动序列...`;
+                    playActions(actionQueue, true);
+                } else {
+                    consoleOut.className = 'error';
+                    consoleOut.innerHTML = `> 算法执行结束，但机器人停在了 (${robotMock.x}, ${robotMock.y})。目标在 (${batteryMock.x}, ${batteryMock.y})。`;
+                    playActions(actionQueue, false);
+                }
+
+            } catch (error) {
+                consoleOut.className = 'error';
+                consoleOut.innerHTML = "> 🔴 [严重异常] " + error.message;
+            }
+        }
+
+        // 初始化
+        initGrid();
+        generateMap();
+    </script>
+</body>
+</html>
