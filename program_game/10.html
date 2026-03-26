@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 第十关 (数据流水线)</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Courier New', Courier, monospace;
+            background-color: #0d1117;
+            color: #c9d1d9;
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+            position: relative;
+        }
+
+        h1 { color: #f0883e; text-shadow: 0 0 10px #f0883e; margin-bottom: 5px; }
+        p { font-size: 16px; color: #8b949e; margin-bottom: 5px;}
+        .instruction { color: #58a6ff; margin-bottom: 15px; font-weight: bold; }
+
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #21262d;
+            color: #f0883e;
+            border: 1px solid #f0883e;
+            padding: 8px 15px;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        #hint-btn:hover { background-color: #f0883e; color: #000; }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #161b22;
+            border: 1px solid #f0883e;
+            padding: 15px;
+            width: 480px;
+            color: #c9d1d9;
+            box-shadow: 0 0 20px #f0883e;
+            z-index: 10;
+        }
+        .code-snippet { color: #58a6ff; font-family: monospace; white-space: pre;}
+
+        /* 数据流视图区 */
+        #pipeline-world {
+            display: flex;
+            gap: 10px;
+            background: #161b22;
+            padding: 20px;
+            border: 1px solid #30363d;
+            margin-bottom: 20px;
+            box-shadow: inset 0 0 20px rgba(240, 136, 62, 0.2);
+            width: 700px;
+            overflow-x: auto;
+            align-items: center;
+        }
+
+        .data-card {
+            min-width: 120px;
+            background-color: #21262d;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            padding: 10px;
+            font-size: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            transition: all 0.4s ease;
+        }
+        
+        .data-card.active { border-color: #3fb950; box-shadow: 0 0 10px #3fb950;}
+        .data-card.banned { border-color: #f85149; opacity: 0.5; }
+        .data-card.mapped { background-color: #1f6feb; border-color: #58a6ff; color: #fff;}
+        .data-card.reduced { transform: scale(1.2); background-color: #f0883e; border-color: #f0883e; color: #000; font-weight: bold;}
+
+        /* 代码输入区 */
+        #editor {
+            background: #0d1117;
+            padding: 15px;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            width: 740px;
+            display: flex;
+        }
+
+        .line-numbers { color: #484f58; margin-right: 15px; text-align: right; user-select: none; line-height: 22px; }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #d2a8ff; 
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 16px;
+            width: 100%;
+            height: 180px;
+            outline: none;
+            resize: none;
+            line-height: 22px;
+        }
+
+        .controls { margin-top: 15px; display: flex; gap: 15px; }
+
+        button.run-btn {
+            padding: 12px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #000;
+            background-color: #f0883e;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(240, 136, 62, 0.5);
+        }
+        button.run-btn:hover { background-color: #ff9e5e; }
+
+        button.rand-btn {
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #c9d1d9;
+            background-color: #21262d;
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 740px;
+            padding: 15px;
+            background: #010409;
+            color: #8b949e;
+            border-left: 4px solid #f0883e;
+            font-size: 14px;
+            min-height: 60px;
+            border-radius: 0 8px 8px 0;
+        }
+        .error { color: #f85149 !important; border-left-color: #f85149 !important; }
+        .success { color: #3fb950; border-left-color: #3fb950 !important;}
+        .warning { color: #d2a8ff; border-left-color: #d2a8ff !important;}
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">💡 高阶架构师图纸</button>
+    <div id="hint-box">
+        <strong>[系统提示：如何优雅地使用流水线]</strong><br><br>
+        传统做法是写一个 <code>for</code> 循环，里面加 <code>if</code>，然后再弄个变量累加。但这太长了！试试现代 JS 语法（箭头函数）：<br><br>
+        <span class="code-snippet">return db
+  // 1. 过滤：只留下 status 为 'ACTIVE' 的人
+  .filter(user => user.status === 'ACTIVE')
+  
+  // 2. 映射：把上面留下的人，变成只有数字的数组
+  .map(user => user.credits)
+  
+  // 3. 归约：把这些数字累加起来。sum 是总和，curr 是当前值，0 是初始值
+  .reduce((sum, curr) => sum + curr, 0);</span>
+    </div>
+
+    <h1>[Level 10] : 数据引擎 (The Pipeline)</h1>
+    <p>警告：系统检测到海量混合数据，需要提取资金流水。</p>
+    <p class="instruction">任务：找出状态为 'ACTIVE' 的用户，提取他们的 credits 并返回总和。</p>
+
+    <div id="pipeline-world">
+        </div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7</div>
+        <textarea id="code-input" spellcheck="false">function processData(db) {
+    // db 是一个包含多个对象的数组，例如：
+    // [{status: 'ACTIVE', credits: 100}, {status: 'BANNED', credits: 50}]
+    
+    // 请在此处编写你的过滤、提取和求和逻辑，并 return 最终数字
+    
+}</textarea>
+    </div>
+
+    <div class="controls">
+        <button class="rand-btn" onclick="generateDB()">🎲 重新生成数据库</button>
+        <button class="run-btn" id="run-btn" onclick="runCode()">▶ 启动提炼引擎</button>
+    </div>
+
+    <div id="console">> 数据库已挂载。等待数据提炼算法...</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        let database = [];
+        let expectedTotal = 0;
+
+        function generateDB() {
+            database = [];
+            expectedTotal = 0;
+            const size = 6 + Math.floor(Math.random() * 4); // 6到9条数据
+            
+            for(let i=0; i<size; i++) {
+                const isActive = Math.random() > 0.4; // 60% 概率活跃
+                const credits = Math.floor(Math.random() * 900) + 100; // 100-999
+                
+                database.push({
+                    id: i + 1,
+                    status: isActive ? 'ACTIVE' : 'BANNED',
+                    credits: credits
+                });
+
+                if(isActive) expectedTotal += credits;
+            }
+            renderDB();
+            document.getElementById('console').innerHTML = `> 数据量: ${size} 条。合法资产预估完成，等待算法验证。`;
+            document.getElementById('console').className = '';
+        }
+
+        function renderDB() {
+            const world = document.getElementById('pipeline-world');
+            world.innerHTML = '';
+            database.forEach(user => {
+                const card = document.createElement('div');
+                card.className = `data-card ${user.status.toLowerCase()}`;
+                card.id = `card-${user.id}`;
+                card.innerHTML = `
+                    <span style="color:#8b949e">ID: ${user.id}</span>
+                    <strong style="color:${user.status === 'ACTIVE' ? '#3fb950' : '#f85149'}">${user.status}</strong>
+                    <span>💰 ${user.credits}</span>
+                `;
+                world.appendChild(card);
+            });
+        }
+
+        // 模拟流水线动画
+        async function playPipelineAnimation() {
+            const runBtn = document.getElementById('run-btn');
+            runBtn.disabled = true;
+
+            // 1. Filter 动画 (隐藏 banned)
+            for(let user of database) {
+                if(user.status !== 'ACTIVE') {
+                    document.getElementById(`card-${user.id}`).style.display = 'none';
+                }
+            }
+            await new Promise(r => setTimeout(r, 800));
+
+            // 2. Map 动画 (只剩下钱)
+            for(let user of database) {
+                if(user.status === 'ACTIVE') {
+                    const card = document.getElementById(`card-${user.id}`);
+                    card.className = 'data-card mapped';
+                    card.innerHTML = `<h2>${user.credits}</h2>`;
+                }
+            }
+            await new Promise(r => setTimeout(r, 800));
+
+            // 3. Reduce 动画 (合并成一个)
+            const world = document.getElementById('pipeline-world');
+            world.innerHTML = `<div class="data-card reduced" style="width: 100%; text-align: center;"><h1>总计: ${expectedTotal}</h1></div>`;
+            
+            runBtn.disabled = false;
+        }
+
+        function runCode() {
+            // 重置 UI
+            renderDB();
+            
+            let userInput = document.getElementById('code-input').value;
+            let consoleOut = document.getElementById('console');
+            
+            try {
+                if(!userInput.includes('function processData(db)')) {
+                    throw new Error("语法错误：请保留函数名 `function processData(db)`。");
+                }
+
+                // 检查是否使用了高阶函数（彩蛋）
+                const isElegant = userInput.includes('.filter') && userInput.includes('.map') && userInput.includes('.reduce');
+                
+                let executableCode = userInput + "\nreturn processData(testDB);";
+                let executePlayerCode = new Function('testDB', executableCode);
+                
+                // 必须深拷贝一份数据传进去，防止玩家直接修改原数组破坏环境
+                let playerAnswer = executePlayerCode(JSON.parse(JSON.stringify(database)));
+
+                if (playerAnswer === expectedTotal) {
+                    if (isElegant) {
+                        consoleOut.className = 'success';
+                        consoleOut.innerHTML = `> ✅ 完美执行！\n> 你写出了极度优雅的链式流水线代码！返回总和：${playerAnswer}。动画正在回放你的逻辑...`;
+                        playPipelineAnimation().then(() => {
+                            setTimeout(() => alert("🏅 神级通关！你已经完全掌握了现代 JavaScript 的核心数据处理思想。再往上走，就是架构级别的事情了！"), 500);
+                        });
+                    } else {
+                        consoleOut.className = 'warning';
+                        consoleOut.innerHTML = `> ✅ 提取成功。\n> 返回总和：${playerAnswer}。虽然代码能跑，但看起来你使用的是传统的循环结构。右上角有架构师级别的“流水线”写法，要不要试着挑战一下？`;
+                    }
+                } else {
+                    consoleOut.className = 'error';
+                    consoleOut.innerHTML = `> ❌ 审计失败！\n> 实际的合法资产总计应为: ${expectedTotal}。\n> 而你的算法计算结果为: ${playerAnswer}。请检查你的逻辑是否正确处理了过滤和累加！`;
+                }
+
+            } catch (error) {
+                consoleOut.className = 'error';
+                consoleOut.innerHTML = "> 💥 引擎崩溃: " + error.message;
+            }
+        }
+
+        // 初始化
+        generateDB();
+    </script>
+</body>
+</html>

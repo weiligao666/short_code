@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 第八关 (递归深渊)</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Courier New', Courier, monospace;
+            background-color: #0a0101;
+            color: #ff3333;
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+            position: relative;
+        }
+
+        h1 { color: #ff3333; text-shadow: 0 0 10px #ff0000; margin-bottom: 5px; }
+        p { font-size: 16px; color: #cc5555; margin-bottom: 5px;}
+        .instruction { color: #ffaa00; margin-bottom: 15px; font-weight: bold; text-shadow: 0 0 5px #ffaa00;}
+
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #330000;
+            color: #ff3333;
+            border: 1px solid #ff3333;
+            padding: 8px 15px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 0 10px #ff3333;
+        }
+        #hint-btn:hover { background-color: #ff3333; color: #000; }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #110000;
+            border: 1px solid #ff3333;
+            padding: 15px;
+            width: 450px;
+            color: #ff9999;
+            box-shadow: 0 0 15px #ff3333;
+            z-index: 10;
+        }
+        .code-snippet { color: #fff; font-family: monospace; white-space: pre;}
+
+        /* 折叠空间视图区 */
+        #abyss-world {
+            background: #110000;
+            padding: 15px;
+            border: 1px solid #ff3333;
+            margin-bottom: 20px;
+            box-shadow: inset 0 0 30px #ff0000;
+            width: 700px;
+            height: 150px;
+            overflow-y: auto;
+            font-size: 14px;
+            line-height: 1.5;
+            color: #aa4444;
+            white-space: pre-wrap; /* 保持 JSON 格式缩进 */
+        }
+        .core-text { color: #00ff00; font-weight: bold; text-shadow: 0 0 5px #00ff00; }
+
+        /* 代码输入区 */
+        #editor {
+            background: #000;
+            padding: 15px;
+            border: 1px solid #ff3333;
+            width: 700px;
+            display: flex;
+        }
+
+        .line-numbers { 
+            color: #660000; 
+            margin-right: 15px; 
+            text-align: right; 
+            user-select: none; 
+            line-height: 22px;
+        }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #ff6666; 
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 16px;
+            width: 100%;
+            height: 280px;
+            outline: none;
+            resize: none;
+            line-height: 22px;
+        }
+
+        .controls { margin-top: 15px; display: flex; gap: 15px; }
+
+        button.run-btn {
+            padding: 10px 30px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #000;
+            background-color: #ff3333;
+            border: none;
+            cursor: pointer;
+            box-shadow: 0 0 10px #ff3333;
+        }
+        button.run-btn:hover { background-color: #ff0000; box-shadow: 0 0 20px #ff0000;}
+
+        button.rand-btn {
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #ff3333;
+            background-color: #330000;
+            border: 1px solid #ff3333;
+            cursor: pointer;
+        }
+        button.rand-btn:hover { background-color: #440000; }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 700px;
+            padding: 15px;
+            background: #000;
+            color: #ff3333;
+            border: 1px solid #ff3333;
+            font-size: 14px;
+            min-height: 40px;
+        }
+        .error { color: #ff0000 !important; border-color: #ff0000 !important; text-shadow: 0 0 5px #ff0000;}
+        .success { color: #00ff00; text-shadow: 0 0 5px #00ff00; border-color: #00ff00 !important;}
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">[获取造梦师图纸 (提示)]</button>
+    <div id="hint-box">
+        <strong>[系统提示：盗梦空间法则]</strong><br><br>
+        1. 如何判断当前拿到的是不是一个数组（盒子）？使用内置武器：<br>
+        <code>if (Array.isArray(box[i])) { ... }</code><br><br>
+        2. <strong>核心魔法（递归调用）：</strong> 如果它是数组，你需要让函数自己调用自己来打开它：<br>
+        <span class="code-snippet">let result = findCore(box[i]); // 递归潜入下一层
+if (result === true) {
+    return true; // 如果深层找到了，就把胜利的消息一层层向上传递
+}</span><br><br>
+        3. 别忘了如果当前层啥也没找到，循环结束后要 <code>return false;</code>
+    </div>
+
+    <h1>[Level 8] : 递归深渊 (The Inception Protocol)</h1>
+    <p>警告：探测到多重折叠的数组空间。常规循环已失效。</p>
+    <p class="instruction">任务：编写递归函数 findCore()，无视嵌套层数，潜入最深处寻找字符串 'CORE'。</p>
+
+    <div id="abyss-world"></div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11<br>12<br>13</div>
+        <textarea id="code-input" spellcheck="false">function findCore(box) {
+    for (let i = 0; i < box.length; i++) {
+        // 1. 基本情况：如果直接就是 'CORE'，返回 true
+        
+        
+        // 2. 递归情况：如果 box[i] 是一个数组
+        // 使用 Array.isArray(box[i]) 判断
+        
+            // 潜入下一层：调用 findCore(box[i])
+            // 如果返回值是 true，说明里面找到了，向上 return true
+            
+    }
+    // 3. 找遍了当前盒子都没找到，返回 false
+    
+}</textarea>
+    </div>
+
+    <div class="controls">
+        <button class="rand-btn" onclick="generateAbyss()">[重新折叠空间]</button>
+        <button class="run-btn" id="run-btn" onclick="runCode()">[执行递归潜入]</button>
+    </div>
+
+    <div id="console">> 警告：正在面临无限循环风险。请确保你的代码有退出条件。</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        let currentAbyss = [];
+        let hasCore = false;
+
+        // 生成随机嵌套深度的数组
+        function generateAbyss() {
+            hasCore = Math.random() > 0.2; // 80% 的概率有 CORE，20% 概率没有，测试玩家的 false 逻辑
+            
+            function createLayer(depth) {
+                if (depth === 0) return ['junk_data', 'empty_void'];
+                
+                let layer = [];
+                let itemsCount = Math.floor(Math.random() * 3) + 1;
+                
+                for(let i=0; i<itemsCount; i++) {
+                    if (Math.random() > 0.5) {
+                        layer.push('fragment_' + Math.floor(Math.random()*1000));
+                    } else {
+                        layer.push(createLayer(depth - 1)); // 创造嵌套结构！
+                    }
+                }
+                return layer;
+            }
+
+            // 生成 3 到 6 层深的嵌套
+            let depth = Math.floor(Math.random() * 4) + 3;
+            currentAbyss = createLayer(depth);
+
+            // 强行把 CORE 塞进最深处（如果 roll 到了有 CORE）
+            if (hasCore) {
+                let target = currentAbyss;
+                for(let i=0; i<depth-1; i++) {
+                    // 找一个数组钻进去，如果没有就造一个
+                    let nextArray = target.find(item => Array.isArray(item));
+                    if (!nextArray) {
+                        nextArray = [];
+                        target.push(nextArray);
+                    }
+                    target = nextArray;
+                }
+                target.push('CORE');
+            }
+
+            // 渲染 JSON
+            const world = document.getElementById('abyss-world');
+            let jsonString = JSON.stringify(currentAbyss, null, 4);
+            // 给 CORE 加上高亮
+            jsonString = jsonString.replace(/"CORE"/g, '<span class="core-text">"CORE"</span>');
+            world.innerHTML = jsonString;
+
+            document.getElementById('console').innerHTML = `> 空间已折叠。深度探测：未知。核心存在概率：${hasCore ? '极高' : '极低'}。`;
+            document.getElementById('console').className = '';
+        }
+
+        function runCode() {
+            let userInput = document.getElementById('code-input').value;
+            let consoleOut = document.getElementById('console');
+            
+            try {
+                if(!userInput.includes('function findCore(box)')) {
+                    throw new Error("非法篡改：请勿破坏函数定义 `function findCore(box)`。");
+                }
+                if(!userInput.includes('findCore(') || userInput.split('findCore').length < 3) {
+                     // 检查是否真的用了递归（出现了两次 findCore，一次定义，一次调用自己）
+                     consoleOut.className = 'error';
+                     consoleOut.innerHTML = "> 逻辑错误：系统未检测到递归调用！你必须在函数内部再次调用 `findCore(...)` 才能深入下一层！";
+                     return;
+                }
+
+                // 核心测试逻辑
+                let executableCode = userInput + "\nreturn findCore(testBox);";
+                let executePlayerCode = new Function('testBox', executableCode);
+                
+                let playerAnswer = executePlayerCode(currentAbyss);
+
+                if (playerAnswer === hasCore) {
+                    consoleOut.className = 'success';
+                    consoleOut.innerHTML = `> 潜入成功！\n> 你的算法成功遍历了所有维度。\n> CORE 存在状态: ${hasCore}。你的探测结果: ${playerAnswer}。完全一致！`;
+                    setTimeout(() => alert("🌌 欢迎来到矩阵的核心！当你理解了函数可以调用自己的那一刻，你已经具备了高级算法工程师的基础思维（DFS深度优先搜索）。"), 300);
+                } else {
+                    consoleOut.className = 'error';
+                    consoleOut.innerHTML = `> 探测失败！\n> 真实情况是 CORE 的存在状态为: ${hasCore}。但你的算法返回了: ${playerAnswer}。你是不是中途迷失在梦境里了？`;
+                }
+
+            } catch (error) {
+                // 捕捉到了栈溢出或其他致命错误！
+                consoleOut.className = 'error';
+                if (error.message.includes('Maximum call stack size exceeded')) {
+                     consoleOut.innerHTML = "> 💥 致命错误 (Stack Overflow)！你的函数陷入了无限循环调用，撑爆了内存！请检查你是不是把错误的变量传给了下一次递归？";
+                } else {
+                     consoleOut.innerHTML = "> 运行时崩溃(CRASH) : " + error.message;
+                }
+            }
+        }
+
+        // 初始化
+        generateAbyss();
+    </script>
+</body>
+</html>

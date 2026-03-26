@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 第十九关 (高并发调度器)</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Consolas', 'Courier New', monospace;
+            background-color: #050510;
+            color: #00e5ff;
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+        }
+
+        h1 { color: #b026ff; text-shadow: 0 0 15px rgba(176, 38, 255, 0.6); margin-bottom: 5px; }
+        p { font-size: 16px; color: #8892b0; margin-bottom: 5px;}
+        .instruction { color: #ff2a5f; margin-bottom: 15px; font-weight: bold; text-shadow: 0 0 5px rgba(255,42,95,0.5);}
+
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #1a0b2e;
+            color: #b026ff;
+            border: 1px solid #b026ff;
+            padding: 8px 15px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        #hint-btn:hover { background-color: #b026ff; color: #fff; }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #0f0518;
+            border: 1px solid #b026ff;
+            padding: 20px;
+            width: 580px;
+            color: #e2c2ff;
+            box-shadow: 0 0 25px rgba(176, 38, 255, 0.3);
+            z-index: 10;
+        }
+        .code-snippet { color: #00e5ff; font-family: monospace; white-space: pre;}
+
+        /* 服务器状态监控区 */
+        #server-dashboard {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            background: #0a0a1a;
+            padding: 20px;
+            border: 1px solid #1f1f3a;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.8), 0 0 15px rgba(0, 229, 255, 0.2);
+            width: 780px;
+        }
+
+        .dashboard-row {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .label { width: 100px; font-weight: bold; color: #b026ff; }
+
+        #queue-container {
+            flex: 1;
+            height: 40px;
+            background: #050510;
+            border: 1px dashed #334;
+            display: flex;
+            align-items: center;
+            padding: 0 10px;
+            gap: 5px;
+            overflow-x: auto;
+        }
+
+        #cores-container {
+            flex: 1;
+            display: flex;
+            gap: 15px;
+        }
+
+        .task-node {
+            width: 30px;
+            height: 30px;
+            background: #334;
+            color: #fff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .cpu-core {
+            flex: 1;
+            height: 50px;
+            background: #050510;
+            border: 2px solid #00e5ff;
+            border-radius: 6px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #004455;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+
+        .cpu-core.active {
+            background: rgba(0, 229, 255, 0.2);
+            color: #00e5ff;
+            box-shadow: 0 0 15px #00e5ff;
+        }
+
+        .cpu-core.overload {
+            border-color: #ff2a5f;
+            background: rgba(255, 42, 95, 0.3);
+            color: #fff;
+            box-shadow: 0 0 25px #ff2a5f;
+            animation: shake 0.5s infinite;
+        }
+
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            100% { transform: translate(1px, -2px) rotate(0deg); }
+        }
+
+        /* 代码输入区 */
+        #editor {
+            background: #000;
+            padding: 15px;
+            border: 1px solid #00e5ff;
+            border-radius: 8px;
+            width: 780px;
+            display: flex;
+        }
+
+        .line-numbers { color: #005566; margin-right: 15px; text-align: right; user-select: none; line-height: 22px; }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #aaffff; 
+            font-family: 'Consolas', monospace;
+            font-size: 15px;
+            width: 100%;
+            height: 380px;
+            outline: none;
+            resize: none;
+            line-height: 22px;
+            tab-size: 4;
+        }
+
+        .controls { margin-top: 15px; display: flex; gap: 15px; }
+
+        button.run-btn {
+            padding: 12px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #000;
+            background-color: #00e5ff;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(0, 229, 255, 0.4);
+        }
+        button.run-btn:hover { background-color: #66ffff; }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 780px;
+            padding: 15px;
+            background: #020205;
+            color: #8892b0;
+            border-left: 4px solid #00e5ff;
+            font-size: 14px;
+            min-height: 80px;
+            max-height: 150px;
+            overflow-y: auto;
+        }
+        .error { color: #ff2a5f !important; border-left-color: #ff2a5f !important; }
+        .success { color: #00e5ff; border-left-color: #00e5ff !important;}
+        .warning { color: #b026ff; border-left-color: #b026ff !important;}
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">💡 资深架构师的伪代码</button>
+    <div id="hint-box">
+        <strong>[并发调度的面向对象思维]</strong><br><br>
+        1. <code>this.queue</code> 存的是一个个待执行的函数，<code>this.running</code> 记录当前正在跑的数量。<br>
+        2. <code>add(task)</code> 必须返回一个 Promise！你可以这样写：<br>
+        <span class="code-snippet">  return new Promise((resolve) => {
+      this.queue.push(() => task().then(resolve));
+      this.runNext(); // 每次加任务都试着启动一下
+  });</span><br>
+        3. <code>runNext()</code> 的核心逻辑：<br>
+        &nbsp;&nbsp; 如果 <code>this.running < this.limit</code> 并且队列里有东西：<br>
+        &nbsp;&nbsp;&nbsp;&nbsp; a. 从队列头部 <code>shift()</code> 拿出一个任务。<br>
+        &nbsp;&nbsp;&nbsp;&nbsp; b. <code>this.running++</code>，然后执行这个任务。<br>
+        &nbsp;&nbsp;&nbsp;&nbsp; c. <strong>最关键的一步：</strong> 在任务的 <code>.finally()</code> 或 <code>.then()</code> 里，记得 <code>this.running--</code>，然后<strong>递归调用 <code>this.runNext()</code></strong> 唤醒下一个任务！
+    </div>
+
+    <h1>[Level 19] : 流量洪峰 (Concurrency Scheduler)</h1>
+    <p>网关警报：瞬时并发请求飙升。服务器最大承载量为 3 核心。超过 3 核心同时运行将直接物理熔断。</p>
+    <p class="instruction">任务：完善 Scheduler 类。确保并发数永远 ≤ limit，且不造成任务阻塞拥堵。</p>
+
+    <div id="server-dashboard">
+        <div class="dashboard-row">
+            <div class="label">WAITING:</div>
+            <div id="queue-container"></div>
+        </div>
+        <div class="dashboard-row">
+            <div class="label">CPU CORES:</div>
+            <div id="cores-container">
+                <div class="cpu-core" id="core-0">CORE 0 (IDLE)</div>
+                <div class="cpu-core" id="core-1">CORE 1 (IDLE)</div>
+                <div class="cpu-core" id="core-2">CORE 2 (IDLE)</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11<br>12<br>13<br>14<br>15<br>16</div>
+        <textarea id="code-input" spellcheck="false">class Scheduler {
+    constructor(limit) {
+        this.limit = limit;
+        // 在这里初始化你的队列和计数器
+        
+    }
+
+    add(taskCreator) {
+        // 返回一个 Promise。将任务加入队列并尝试执行
+        
+        
+    }
+    
+    // 建议自己加一个辅助方法，比如 runNext() 来控制执行和出队
+    
+}</textarea>
+    </div>
+
+    <div class="controls">
+        <button class="run-btn" id="run-btn" onclick="runCode()">▶ 部署调度策略并注入流量</button>
+    </div>
+
+    <div id="console">> Nginx 负载均衡器已就绪。等待自定义调度器注入...</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        function logToConsole(msg, type="log") {
+            const consoleOut = document.getElementById('console');
+            const p = document.createElement('div');
+            p.className = type;
+            p.innerText = msg;
+            consoleOut.appendChild(p);
+            consoleOut.scrollTop = consoleOut.scrollHeight;
+        }
+
+        // 核心监控变量
+        let currentRunning = 0;
+        let maxObservedConcurrency = 0;
+        let finishedTasks = 0;
+        let totalTasks = 10;
+        let isMelted = false;
+
+        function updateUI() {
+            // 更新队列 UI
+            const qContainer = document.getElementById('queue-container');
+            qContainer.innerHTML = '';
+            // 简单计算当前还剩多少没跑的（总数 - 完成的 - 正在跑的）
+            let waiting = totalTasks - finishedTasks - currentRunning;
+            if (waiting < 0) waiting = 0;
+            for(let i=0; i<waiting; i++) {
+                qContainer.innerHTML += `<div class="task-node">T</div>`;
+            }
+
+            // 更新 Core UI
+            for(let i=0; i<3; i++) {
+                const core = document.getElementById(`core-${i}`);
+                if (isMelted) {
+                    core.className = 'cpu-core overload';
+                    core.innerText = 'MELTDOWN!';
+                } else if (i < currentRunning) {
+                    core.className = 'cpu-core active';
+                    core.innerText = 'PROCESSING';
+                } else {
+                    core.className = 'cpu-core';
+                    core.innerText = `CORE ${i} (IDLE)`;
+                }
+            }
+        }
+
+        async function runCode() {
+            // 重置状态
+            document.getElementById('console').innerHTML = '';
+            currentRunning = 0;
+            maxObservedConcurrency = 0;
+            finishedTasks = 0;
+            isMelted = false;
+            updateUI();
+
+            const runBtn = document.getElementById('run-btn');
+            runBtn.disabled = true;
+
+            let userInput = document.getElementById('code-input').value;
+            
+            try {
+                if(!userInput.includes('class Scheduler')) {
+                    throw new Error("编译失败：必须保留 `class Scheduler`。");
+                }
+
+                // 创建沙箱并提取类
+                let executableCode = `
+                    ${userInput}
+                    return Scheduler;
+                `;
+                let SchedulerClass = new Function(executableCode)();
+                let scheduler = new SchedulerClass(3);
+
+                logToConsole("> 流量洪峰来袭！10个高耗时请求同时并发！", "warning");
+
+                // 记录所有 Promise
+                let promises = [];
+
+                // 模拟工厂函数：生成异步任务
+                const timeout = (time, id) => () => new Promise(resolve => {
+                    currentRunning++;
+                    if(currentRunning > maxObservedConcurrency) maxObservedConcurrency = currentRunning;
+                    updateUI();
+                    
+                    if (currentRunning > 3) {
+                        isMelted = true;
+                        updateUI();
+                        logToConsole(`> 💥 致命异常：同时处理数量达到 ${currentRunning}，服务器物理熔断！`, "error");
+                    } else {
+                        logToConsole(`> 核心分配成功：任务 T-${id} 开始处理 (预计耗时 ${time}ms)`);
+                    }
+
+                    setTimeout(() => {
+                        currentRunning--;
+                        finishedTasks++;
+                        updateUI();
+                        resolve(id);
+                    }, time);
+                });
+
+                // 一股脑塞入 10 个请求
+                for(let i=1; i<=totalTasks; i++) {
+                    let randomTime = Math.floor(Math.random() * 1000) + 500; // 500-1500ms
+                    promises.push(scheduler.add(timeout(randomTime, i)));
+                }
+
+                updateUI(); // 渲染初始等待队列
+
+                // 如果玩家忘了 return Promise，这里 promises 里会有 undefined，直接抛错
+                if (promises.includes(undefined)) {
+                    throw new Error("调度器瘫痪：你的 add() 方法似乎没有返回 Promise，系统无法追踪任务状态！");
+                }
+
+                // 等待所有任务大结局
+                await Promise.all(promises);
+
+                // 最终审判
+                if (isMelted) {
+                    logToConsole("> ❌ 测试失败。服务器已烧毁。你没有正确限制并发数。", "error");
+                } else if (maxObservedConcurrency === 0) {
+                    logToConsole("> ❌ 测试失败。你的任务根本没有运行，队列堵死了。", "error");
+                } else if (maxObservedConcurrency < 3 && finishedTasks === totalTasks) {
+                    // 没有超过限制，但可能没跑满 3 个（太保守，变成了串行执行 1个1个跑）
+                    logToConsole(`> ⚠️ 性能警告：你的最大并发数只有 ${maxObservedConcurrency}。虽然没崩，但服务器资源被严重浪费！`, "warning");
+                } else {
+                    logToConsole("> 👑 系统平稳降落！", "success");
+                    logToConsole(`> 完美通关。历史峰值并发限制：严格锁定在 ${maxObservedConcurrency}。全部 ${finishedTasks} 个任务处理完毕。`, "success");
+                    setTimeout(() => alert("🎖️ 致敬！你能手写并发调度器，证明你对 Promise、闭包、宏任务/微任务调度有了极为深刻的理解。无论去哪里面试，高级后端/前端的位置都有你的一席之地！"), 500);
+                }
+
+            } catch (error) {
+                logToConsole("> 💥 致命异常: " + error.message, "error");
+                isMelted = true;
+                updateUI();
+            } finally {
+                runBtn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>

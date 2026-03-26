@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 第六关 (黑客终端)</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Courier New', Courier, monospace;
+            background-color: #050505;
+            color: #00ff00; /* 经典的黑客绿 */
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+            position: relative;
+        }
+
+        h1 { color: #00ff00; text-shadow: 0 0 10px #00ff00; margin-bottom: 5px; }
+        p { font-size: 16px; color: #008800; margin-bottom: 5px;}
+        .instruction { color: #ff0055; margin-bottom: 15px; font-weight: bold; text-shadow: 0 0 5px #ff0055;}
+
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #003300;
+            color: #00ff00;
+            border: 1px solid #00ff00;
+            padding: 8px 15px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 0 10px #00ff00;
+        }
+        #hint-btn:hover { background-color: #00ff00; color: #000; }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #001100;
+            border: 1px solid #00ff00;
+            padding: 15px;
+            width: 380px;
+            color: #00ff00;
+            box-shadow: 0 0 15px #00ff00;
+            z-index: 10;
+        }
+        .code-snippet { color: #fff; font-family: monospace; white-space: pre;}
+
+        /* 数据流视图区 */
+        #data-stream {
+            display: flex;
+            gap: 10px;
+            background: #001100;
+            padding: 20px;
+            border: 1px solid #00ff00;
+            margin-bottom: 20px;
+            box-shadow: inset 0 0 20px #00ff00;
+            min-width: 600px;
+            justify-content: center;
+            overflow-x: auto;
+        }
+
+        .data-block {
+            background-color: #002200;
+            border: 1px solid #008800;
+            padding: 15px 20px;
+            font-size: 24px;
+            font-weight: bold;
+            color: #00ff00;
+            text-shadow: 0 0 5px #00ff00;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .data-block span { font-size: 10px; color: #006600; margin-top: 5px;}
+
+        /* 代码输入区 */
+        #editor {
+            background: #000;
+            padding: 15px;
+            border: 1px solid #00ff00;
+            width: 700px;
+            display: flex;
+        }
+
+        .line-numbers { 
+            color: #005500; 
+            margin-right: 15px; 
+            text-align: right; 
+            user-select: none; 
+            line-height: 22px;
+        }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #00ff00; 
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 16px;
+            width: 100%;
+            height: 250px;
+            outline: none;
+            resize: none;
+            line-height: 22px;
+        }
+
+        .controls { margin-top: 15px; display: flex; gap: 15px; }
+
+        button.run-btn {
+            padding: 10px 30px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #000;
+            background-color: #00ff00;
+            border: none;
+            cursor: pointer;
+            box-shadow: 0 0 10px #00ff00;
+        }
+        button.run-btn:hover { background-color: #00cc00; box-shadow: 0 0 15px #00cc00;}
+
+        button.rand-btn {
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #00ff00;
+            background-color: #003300;
+            border: 1px solid #00ff00;
+            cursor: pointer;
+        }
+        button.rand-btn:hover { background-color: #005500; }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 700px;
+            padding: 15px;
+            background: #000;
+            color: #00ff00;
+            border: 1px solid #00ff00;
+            font-size: 14px;
+            min-height: 40px;
+        }
+        .error { color: #ff0000 !important; border-color: #ff0000 !important; text-shadow: 0 0 5px #ff0000;}
+        .success { color: #00ff00; text-shadow: 0 0 5px #00ff00;}
+
+        /* 锁的UI */
+        #lock-status {
+            font-size: 40px;
+            margin-bottom: 10px;
+        }
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">[查看解密手册]</button>
+    <div id="hint-box">
+        <strong>[系统提示：遍历数组与求和]</strong><br><br>
+        1. 声明一个变量用来存总和：<br>
+        <code>let sum = 0;</code><br><br>
+        2. 用 for 循环遍历数组：<br>
+        <span class="code-snippet">for (let i = 0; i < data.length; i++) {
+   // data[i] 就是当前的数字
+}</span><br><br>
+        3. 判断偶数：<br>
+        <code>if (data[i] % 2 === 0)</code><br><br>
+        4. 累加并返回：<br>
+        <code>sum = sum + data[i];</code><br>
+        <code>return sum;</code>
+    </div>
+
+    <h1>[Level 6] : 内存注入 (Memory Injection)</h1>
+    <p>终端已锁定。拦截到一串加密的内存数据数组。</p>
+    <p class="instruction">任务：找出数组中所有的【偶数】，将它们相加，并将结果 return 作为密码解锁。</p>
+
+    <div id="lock-status">🔒 锁定状态</div>
+
+    <div id="data-stream"></div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11<br>12</div>
+        <textarea id="code-input" spellcheck="false">function decrypt(data) {
+    // 1. 准备一个变量用来保存总和
+    
+    
+    // 2. 遍历 data 数组
+    
+    
+    // 3. 判断并累加偶数
+    
+    
+    // 4. 将总和返回
+    
+}</textarea>
+    </div>
+
+    <div class="controls">
+        <button class="rand-btn" onclick="generateData()">[刷新内存数据]</button>
+        <button class="run-btn" id="run-btn" onclick="runCode()">[执行解密脚本]</button>
+    </div>
+
+    <div id="console">> 建立连接... 拦截到内存块。等待注入解密算法。</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        let memoryData = [];
+        let expectedAnswer = 0;
+
+        // 生成随机数组并计算正确答案
+        function generateData() {
+            memoryData = [];
+            expectedAnswer = 0;
+            const length = 5 + Math.floor(Math.random() * 4); // 5到8个数据
+            
+            for(let i=0; i<length; i++) {
+                let num = Math.floor(Math.random() * 50); // 0-49的随机数
+                memoryData.push(num);
+                if(num % 2 === 0) {
+                    expectedAnswer += num;
+                }
+            }
+            renderData();
+            document.getElementById('console').innerHTML = `> 数据流已刷新。等待执行...`;
+            document.getElementById('console').className = '';
+            document.getElementById('lock-status').innerHTML = '🔒 锁定状态';
+            document.getElementById('lock-status').style.color = '#ff0055';
+        }
+
+        // 渲染数组到界面
+        function renderData() {
+            const stream = document.getElementById('data-stream');
+            stream.innerHTML = '';
+            for(let i=0; i<memoryData.length; i++) {
+                const block = document.createElement('div');
+                block.className = 'data-block';
+                block.innerHTML = `${memoryData[i]}<span>Index: ${i}</span>`;
+                stream.appendChild(block);
+            }
+        }
+
+        function runCode() {
+            let userInput = document.getElementById('code-input').value;
+            let consoleOut = document.getElementById('console');
+            let lockStatus = document.getElementById('lock-status');
+            
+            try {
+                if(!userInput.includes('function decrypt(data)')) {
+                    throw new Error("非法篡改：请勿破坏函数名 `function decrypt(data)`。");
+                }
+                if(!userInput.includes('return')) {
+                    throw new Error("协议错误：你的函数没有返回任何结果。请使用 `return 变量名;`");
+                }
+
+                // 沙箱执行玩家代码，并获取返回值
+                let executableCode = userInput + "\nreturn decrypt(testData);";
+                let executePlayerCode = new Function('testData', executableCode);
+                
+                // 传入当前的内存数据执行
+                let playerAnswer = executePlayerCode(memoryData);
+
+                // 判断答案
+                if (playerAnswer === expectedAnswer) {
+                    consoleOut.className = 'success';
+                    consoleOut.innerHTML = `> 解密成功！\n> 提取偶数并求和，正确密码为: ${expectedAnswer}。\n> 你提交的密码为: ${playerAnswer}。系统已放行。`;
+                    lockStatus.innerHTML = '🔓 访问授权 (ACCESS GRANTED)';
+                    lockStatus.style.color = '#00ff00';
+                    setTimeout(() => alert("🕶️ 牛逼！你已经真正理解了数组遍历、逻辑判断和函数返回。欢迎加入极客的世界！"), 300);
+                } else {
+                    consoleOut.className = 'error';
+                    consoleOut.innerHTML = `> 解密失败，访问拒绝。\n> 你的脚本计算结果为: ${playerAnswer}。但这并不是这串数据的正确偶数之和。检查你的求和逻辑！`;
+                    lockStatus.innerHTML = '🚫 警报：密码错误';
+                    lockStatus.style.color = '#ff0000';
+                }
+
+            } catch (error) {
+                consoleOut.className = 'error';
+                consoleOut.innerHTML = "> 致命错误(FATAL) : " + error.message;
+            }
+        }
+
+        // 初始化
+        generateData();
+    </script>
+</body>
+</html>

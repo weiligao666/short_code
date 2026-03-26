@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 第十二关 (反转链表)</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Consolas', 'Courier New', monospace;
+            background-color: #0d111a;
+            color: #a5b4fc;
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+        }
+
+        h1 { color: #818cf8; text-shadow: 0 0 10px rgba(129, 140, 248, 0.5); margin-bottom: 5px; }
+        p { font-size: 16px; color: #6366f1; margin-bottom: 5px;}
+        .instruction { color: #f43f5e; margin-bottom: 15px; font-weight: bold; }
+
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #1e1b4b;
+            color: #818cf8;
+            border: 1px solid #818cf8;
+            padding: 8px 15px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        #hint-btn:hover { background-color: #818cf8; color: #000; }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #0f172a;
+            border: 1px solid #818cf8;
+            padding: 15px;
+            width: 480px;
+            color: #cbd5e1;
+            box-shadow: 0 0 20px rgba(129, 140, 248, 0.3);
+            z-index: 10;
+        }
+        .code-snippet { color: #38bdf8; font-family: monospace; white-space: pre;}
+
+        /* 链表视图区 */
+        #memory-world {
+            display: flex;
+            align-items: center;
+            background: #0b0f19;
+            padding: 30px;
+            border: 1px solid #312e81;
+            margin-bottom: 20px;
+            box-shadow: inset 0 0 30px rgba(49, 46, 129, 0.5);
+            width: 700px;
+            height: 80px;
+            overflow-x: auto;
+        }
+
+        .list-node {
+            display: flex;
+            align-items: center;
+            margin-right: 10px;
+        }
+        
+        .node-box {
+            width: 50px;
+            height: 50px;
+            background-color: #1e1b4b;
+            border: 2px solid #6366f1;
+            border-radius: 8px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 20px;
+            font-weight: bold;
+            color: #e0e7ff;
+            box-shadow: 0 0 10px rgba(99, 102, 241, 0.4);
+            position: relative;
+        }
+
+        .node-box.head-tag::after {
+            content: 'HEAD';
+            position: absolute;
+            top: -20px;
+            font-size: 12px;
+            color: #f43f5e;
+            font-weight: bold;
+        }
+
+        .pointer {
+            color: #6366f1;
+            font-size: 24px;
+            margin-left: 10px;
+            font-weight: bold;
+        }
+
+        .null-box {
+            color: #475569;
+            font-weight: bold;
+            font-size: 18px;
+            margin-left: 10px;
+        }
+
+        /* 代码输入区 */
+        #editor {
+            background: #000;
+            padding: 15px;
+            border: 1px solid #6366f1;
+            border-radius: 8px;
+            width: 740px;
+            display: flex;
+        }
+
+        .line-numbers { color: #312e81; margin-right: 15px; text-align: right; user-select: none; line-height: 22px; }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #a5b4fc; 
+            font-family: 'Consolas', monospace;
+            font-size: 16px;
+            width: 100%;
+            height: 240px;
+            outline: none;
+            resize: none;
+            line-height: 22px;
+        }
+
+        .controls { margin-top: 15px; display: flex; gap: 15px; }
+
+        button.run-btn {
+            padding: 12px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #000;
+            background-color: #818cf8;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(129, 140, 248, 0.4);
+        }
+        button.run-btn:hover { background-color: #a5b4fc; }
+
+        button.rand-btn {
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #a5b4fc;
+            background-color: #1e1b4b;
+            border: 1px solid #312e81;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 740px;
+            padding: 15px;
+            background: #020617;
+            color: #94a3b8;
+            border-left: 4px solid #818cf8;
+            font-size: 14px;
+            min-height: 80px;
+        }
+        .error { color: #f43f5e !important; border-left-color: #f43f5e !important; }
+        .success { color: #10b981; border-left-color: #10b981 !important;}
+        .warning { color: #f59e0b; border-left-color: #f59e0b !important;}
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">💡 面试官的注视</button>
+    <div id="hint-box">
+        <strong>[ListNode 数据结构说明]</strong><br>
+        <span class="code-snippet">class ListNode {
+    constructor(val, next = null) {
+        this.val = val;
+        this.next = next;
+    }
+}</span><br><br>
+        <strong>[解题思路提示]</strong><br>
+        你需要三个指针（变量）来完成原地舞蹈：<br>
+        1. <code>prev</code> (初始化为 null，表示反转后的尾部)<br>
+        2. <code>curr</code> (初始化为 head，表示当前节点)<br>
+        3. <code>nextTemp</code> (在循环内临时保存 curr.next，防止链条断裂)<br><br>
+        最后记得 <code>return prev;</code> 也就是新的头节点！
+    </div>
+
+    <h1>[Level 12] : 内存指针 (Reverse Linked List)</h1>
+    <p>面试官：学社社长是吧？那我们来写个简单的基础题，反转下单链表。</p>
+    <p class="instruction">要求：原地修改指针 (Space O(1))，时间复杂度 O(n)。严禁 new 新节点。</p>
+
+    <div id="memory-world"></div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10</div>
+        <textarea id="code-input" spellcheck="false">/**
+ * Definition for singly-linked list.
+ * function ListNode(val, next) {
+ * this.val = (val===undefined ? 0 : val)
+ * this.next = (next===undefined ? null : next)
+ * }
+ */
+function reverseList(head) {
+    // 社长，请在此处操作你的内存指针
+    
+}</textarea>
+    </div>
+
+    <div class="controls">
+        <button class="rand-btn" onclick="generateLinkedList()">🎲 随机分配内存地址</button>
+        <button class="run-btn" id="run-btn" onclick="runCode()">▶ 提交给面试官 (Compile)</button>
+    </div>
+
+    <div id="console">> LeetCode 模拟沙箱已挂载。内存地址已分配。等待执行...</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        class ListNode {
+            constructor(val, next = null) {
+                this.val = val;
+                this.next = next;
+            }
+        }
+
+        let originalHead = null;
+        let originalNodeRefs = new Set(); // 用于作弊检测
+        let listValues = [];
+
+        function generateLinkedList() {
+            originalNodeRefs.clear();
+            listValues = [];
+            const size = 4 + Math.floor(Math.random() * 3); // 4-6 个节点
+            
+            let dummy = new ListNode(0);
+            let curr = dummy;
+            for(let i=0; i<size; i++) {
+                let val = Math.floor(Math.random() * 90) + 10;
+                let newNode = new ListNode(val);
+                curr.next = newNode;
+                curr = newNode;
+                
+                originalNodeRefs.add(newNode); // 记录内存地址
+                listValues.push(val);
+            }
+            originalHead = dummy.next;
+            renderList(originalHead);
+            
+            document.getElementById('console').innerHTML = `> 内存分配完毕。链表长度: ${size}。准备就绪。`;
+            document.getElementById('console').className = '';
+        }
+
+        function renderList(head) {
+            const world = document.getElementById('memory-world');
+            world.innerHTML = '';
+            
+            let curr = head;
+            let count = 0;
+            let isFirst = true;
+            
+            while(curr !== null) {
+                if (count > 20) { // 防止玩家写出环形链表导致死循环崩溃
+                    world.innerHTML += `<div class="pointer" style="color:red">...[Detected Cycle!]</div>`;
+                    return;
+                }
+                
+                const nodeDiv = document.createElement('div');
+                nodeDiv.className = 'list-node';
+                nodeDiv.innerHTML = `
+                    <div class="node-box ${isFirst ? 'head-tag' : ''}">${curr.val}</div>
+                    <div class="pointer">&rarr;</div>
+                `;
+                world.appendChild(nodeDiv);
+                
+                curr = curr.next;
+                count++;
+                isFirst = false;
+            }
+            world.innerHTML += `<div class="null-box">null</div>`;
+        }
+
+        function runCode() {
+            let userInput = document.getElementById('code-input').value;
+            let consoleOut = document.getElementById('console');
+            
+            try {
+                if(!userInput.includes('function reverseList(head)')) {
+                    throw new Error("编译错误：未找到 `function reverseList(head)` 定义。");
+                }
+
+                // 为了防止污染全局，我们将 ListNode 类也注入沙箱
+                let executableCode = `
+                    ${ListNode.toString()}
+                    ${userInput}
+                    return reverseList(headMock);
+                `;
+                let executePlayerCode = new Function('headMock', executableCode);
+                
+                // 执行代码，传入当前链表的头指针
+                let newHead = executePlayerCode(originalHead);
+
+                // ================== 硬核判卷系统 ==================
+                
+                // 1. 检查是不是返回了 null (完全写错)
+                if (newHead === undefined) {
+                    throw new Error("运行时错误：函数没有 return 任何东西。你需要返回新的头节点。");
+                }
+
+                let curr = newHead;
+                let reversedValues = [];
+                let stepCount = 0;
+                let cheated = false;
+
+                while (curr !== null) {
+                    if (stepCount > listValues.length + 5) {
+                        throw new Error("💥 内存溢出警告：检测到单链表出现环 (Cycle)！指针互相指变成了死循环。");
+                    }
+                    
+                    // 2. 作弊检测：检查节点是不是当初 new 出来的那批内存对象
+                    if (!originalNodeRefs.has(curr)) {
+                        cheated = true;
+                    }
+
+                    reversedValues.push(curr.val);
+                    curr = curr.next;
+                    stepCount++;
+                }
+
+                // 3. 验证值是否正确倒序
+                let expectedValues = [...listValues].reverse();
+                let isCorrectValues = JSON.stringify(reversedValues) === JSON.stringify(expectedValues);
+
+                if (cheated) {
+                    consoleOut.className = 'error';
+                    consoleOut.innerHTML = `> 🚨 面试官皱起了眉头：你在作弊！\n> 虽然结果是对的，但我发现你使用 new ListNode 开辟了新的内存空间。\n> 要求是 O(1) 空间复杂度，必须在原地修改指针。挂了，下一位！`;
+                    renderList(newHead);
+                    return;
+                }
+
+                if (isCorrectValues) {
+                    consoleOut.className = 'success';
+                    consoleOut.innerHTML = `> 🎉 面试官露出了微笑：“不错，基本功很扎实。恭喜通过一面！”\n> 内存指针原地修改成功，未发现额外的内存分配。完美的反转！`;
+                    renderList(newHead); // 渲染反转后的链表
+                } else {
+                    consoleOut.className = 'error';
+                    consoleOut.innerHTML = `> ❌ 测试用例未通过。\n> 期望输出: ${expectedValues.join(' -> ')}\n> 你的输出: ${reversedValues.join(' -> ')}\n> 面试官：“你的指针好像指错地方了，再检查检查 prev 和 next 的赋值顺序？”`;
+                    renderList(newHead);
+                }
+
+            } catch (error) {
+                consoleOut.className = 'error';
+                consoleOut.innerHTML = "> 💥 崩溃 (Crash): " + error.message;
+            }
+        }
+
+        // 初始化
+        generateLinkedList();
+    </script>
+</body>
+</html>

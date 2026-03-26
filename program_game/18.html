@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 第十八关 (垃圾回收机制)</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Consolas', 'Courier New', monospace;
+            background-color: #0d110d;
+            color: #4ade80;
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+        }
+
+        h1 { color: #22c55e; text-shadow: 0 0 15px rgba(34, 197, 94, 0.5); margin-bottom: 5px; }
+        p { font-size: 16px; color: #86efac; margin-bottom: 5px;}
+        .instruction { color: #ef4444; margin-bottom: 15px; font-weight: bold; text-shadow: 0 0 5px rgba(239,68,68,0.5);}
+
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #064e3b;
+            color: #4ade80;
+            border: 1px solid #4ade80;
+            padding: 8px 15px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        #hint-btn:hover { background-color: #4ade80; color: #000; }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #022c22;
+            border: 1px solid #4ade80;
+            padding: 20px;
+            width: 580px;
+            color: #d1fae5;
+            box-shadow: 0 0 25px rgba(34, 197, 94, 0.3);
+            z-index: 10;
+        }
+        .code-snippet { color: #facc15; font-family: monospace; white-space: pre;}
+
+        /* 内存堆视图区 */
+        #memory-world {
+            display: flex;
+            gap: 15px;
+            background: #052e16;
+            padding: 20px;
+            border: 1px solid #14532d;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.8);
+            width: 780px;
+            height: 120px;
+            overflow-x: auto;
+            align-items: center;
+        }
+
+        .mem-node {
+            min-width: 60px;
+            height: 60px;
+            background: #064e3b;
+            border: 2px solid #166534;
+            border-radius: 50%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            color: #86efac;
+            position: relative;
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 0 10px rgba(22, 101, 52, 0.8);
+        }
+        .mem-node.root { border-color: #3b82f6; box-shadow: 0 0 15px #3b82f6; }
+        .mem-node.root::after { content: 'ROOT'; position: absolute; top: -20px; font-size: 12px; color: #3b82f6; }
+        .mem-node.swept { transform: scale(0); opacity: 0; } /* 被回收时的动画 */
+        .mem-node.leak { border-color: #ef4444; color: #ef4444; box-shadow: 0 0 15px #ef4444; animation: pulse 1s infinite;}
+        
+        .ref-text { font-size: 10px; color: #4ade80; position: absolute; bottom: -18px; white-space: nowrap;}
+
+        @keyframes pulse {
+            0% { transform: scale(0.95); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(0.95); }
+        }
+
+        /* 代码输入区 */
+        #editor {
+            background: #000;
+            padding: 15px;
+            border: 1px solid #22c55e;
+            border-radius: 8px;
+            width: 780px;
+            display: flex;
+        }
+
+        .line-numbers { color: #166534; margin-right: 15px; text-align: right; user-select: none; line-height: 22px; }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #bbf7d0; 
+            font-family: 'Consolas', monospace;
+            font-size: 16px;
+            width: 100%;
+            height: 350px;
+            outline: none;
+            resize: none;
+            line-height: 22px;
+            tab-size: 4;
+        }
+
+        .controls { margin-top: 15px; display: flex; gap: 15px; }
+
+        button.run-btn {
+            padding: 12px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #000;
+            background-color: #22c55e;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(34, 197, 94, 0.4);
+        }
+        button.run-btn:hover { background-color: #4ade80; }
+
+        button.rand-btn {
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #4ade80;
+            background-color: #064e3b;
+            border: 1px solid #14532d;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 780px;
+            padding: 15px;
+            background: #020602;
+            color: #a1a1aa;
+            border-left: 4px solid #22c55e;
+            font-size: 14px;
+            min-height: 80px;
+        }
+        .error { color: #ef4444 !important; border-left-color: #ef4444 !important; }
+        .success { color: #10b981; border-left-color: #10b981 !important;}
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">💡 V8 引擎底层图纸</button>
+    <div id="hint-box">
+        <strong>[Mark-and-Sweep 核心逻辑]</strong><br><br>
+        1. <strong>[防死循环]：</strong> 创建一个 <code>Set</code>，比如叫 <code>visited</code>，用来记录你标记过的对象 ID。<br>
+        2. <strong>[Mark 阶段]：</strong> 遍历 <code>roots</code> 数组里的 ID。<br>
+        &nbsp;&nbsp; 写个基于 BFS 或 DFS 的辅助函数，只要 <code>visited</code> 里没有，就加进去，然后去读取 <code>heap[id].refs</code> 数组，继续顺藤摸瓜找下一个 ID。<br>
+        3. <strong>[Sweep 阶段]：</strong> 遍历 <code>heap</code> 这个大对象的所有 key (也就是所有的 ID)。<br>
+        &nbsp;&nbsp; <span class="code-snippet">for (let id in heap) {</span><br>
+        &nbsp;&nbsp;&nbsp;&nbsp; 如果这个 id 不在 <code>visited</code> 集合里，说明它是垃圾！<br>
+        &nbsp;&nbsp;&nbsp;&nbsp; 用原生 JS 的屠龙刀：<span class="code-snippet">delete heap[id];</span><br>
+        &nbsp;&nbsp; <span class="code-snippet">}</span>
+    </div>
+
+    <h1>[Level 18] : 内存死神 (Mark-and-Sweep GC)</h1>
+    <p>警告：检测到大规模内存泄漏，存在相互循环引用的孤岛对象！系统即将 OOM 崩溃！</p>
+    <p class="instruction">任务：实现 garbageCollect()。从 roots 出发标记存活对象，清扫并 delete 掉 heap 中的内存垃圾。</p>
+
+    <div id="memory-world"></div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11<br>12<br>13</div>
+        <textarea id="code-input" spellcheck="false">function garbageCollect(roots, heap) {
+    // roots: [ 'id1', 'id3' ] (包含存活根节点的 ID 数组)
+    // heap: { 'id1': { refs: ['id2'] }, 'id2': { refs: [] }... }
+    
+    // 1. Mark 阶段：找出所有存活的对像
+    
+    
+    // 2. Sweep 阶段：销毁所有孤岛对象 (使用 delete 关键字)
+    
+    
+}</textarea>
+    </div>
+
+    <div class="controls">
+        <button class="rand-btn" onclick="generateHeap()">☣️ 注入新的内存泄漏</button>
+        <button class="run-btn" id="run-btn" onclick="runCode()">▶ 挥舞死神镰刀 (Execute GC)</button>
+    </div>
+
+    <div id="console">> V8 内存快照已生成。等待执行垃圾回收算法...</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        let currentRoots = [];
+        let currentHeap = {};
+        let expectedSurvivingKeys = [];
+
+        // 生成带有复杂引用关系的堆内存（包括死循环孤岛）
+        function generateHeap() {
+            currentHeap = {};
+            currentRoots = [];
+            
+            // 生成 6-8 个节点
+            let numNodes = Math.floor(Math.random() * 3) + 6;
+            for(let i = 1; i <= numNodes; i++) {
+                currentHeap[i.toString()] = { refs: [] };
+            }
+
+            // 随机指定 1-2 个根节点
+            currentRoots.push("1");
+            if (Math.random() > 0.5) currentRoots.push(Math.floor(Math.random() * numNodes/2 + 2).toString());
+
+            // 建立合法的连接（树/图）
+            currentHeap["1"].refs.push("2");
+            if (currentHeap["2"]) currentHeap["2"].refs.push("3");
+
+            // 刻意制造“循环引用的内存孤岛”（这是 JS 老版本 IE 经常泄漏的原因）
+            let isolatedA = (numNodes - 1).toString();
+            let isolatedB = numNodes.toString();
+            currentHeap[isolatedA].refs.push(isolatedB);
+            currentHeap[isolatedB].refs.push(isolatedA); // 互相引用，但都不在 root 里！
+
+            // 官方预演：计算应该活下来的对象
+            let visited = new Set();
+            let q = [...currentRoots];
+            while(q.length > 0) {
+                let curr = q.shift();
+                if(!visited.has(curr) && currentHeap[curr]) {
+                    visited.add(curr);
+                    q.push(...currentHeap[curr].refs);
+                }
+            }
+            expectedSurvivingKeys = Array.from(visited).sort();
+
+            renderHeap();
+            document.getElementById('console').innerHTML = `> 内存泄漏检测完毕。发现互相引用的死锁对象。等待回收...`;
+            document.getElementById('console').className = '';
+        }
+
+        function renderHeap(sweptKeys = []) {
+            const world = document.getElementById('memory-world');
+            world.innerHTML = '';
+            
+            for(let id in currentHeap) {
+                let isRoot = currentRoots.includes(id);
+                let isSwept = sweptKeys.includes(id);
+                let isLeak = !expectedSurvivingKeys.includes(id); // 应该是垃圾，但没被回收
+
+                const node = document.createElement('div');
+                node.className = `mem-node ${isRoot ? 'root' : ''} ${isSwept ? 'swept' : ''} ${isLeak ? 'leak' : ''}`;
+                node.id = `node-${id}`;
+                node.innerHTML = `
+                    Obj ${id}
+                    <div class="ref-text">refs: [${currentHeap[id].refs.join(',')}]</div>
+                `;
+                world.appendChild(node);
+            }
+        }
+
+        function runCode() {
+            let userInput = document.getElementById('code-input').value;
+            let consoleOut = document.getElementById('console');
+            
+            try {
+                if(!userInput.includes('function garbageCollect')) {
+                    throw new Error("编译错误：未找到 `garbageCollect(roots, heap)` 函数定义。");
+                }
+
+                let executableCode = userInput + "\ngarbageCollect(rootsMock, heapMock); return heapMock;";
+                let executePlayerCode = new Function('rootsMock', 'heapMock', executableCode);
+                
+                // 深拷贝数据传入，让玩家直接修改 heapMock
+                let heapCopy = JSON.parse(JSON.stringify(currentHeap));
+                let rootsCopy = [...currentRoots];
+                
+                // 执行代码
+                let playerMutatedHeap = executePlayerCode(rootsCopy, heapCopy);
+
+                // ================== 硬核判卷系统 ==================
+                
+                if (typeof playerMutatedHeap !== 'object' || playerMutatedHeap === null) {
+                    throw new Error("运行时异常：你把整个 heap 对象都玩坏了！");
+                }
+
+                let playerSurvivingKeys = Object.keys(playerMutatedHeap).sort();
+                
+                // 找出了哪些 key 被玩家删掉了
+                let allOriginalKeys = Object.keys(currentHeap);
+                let sweptKeys = allOriginalKeys.filter(k => !playerSurvivingKeys.includes(k));
+
+                // 播放动画
+                renderHeap(sweptKeys);
+
+                if (JSON.stringify(playerSurvivingKeys) === JSON.stringify(expectedSurvivingKeys)) {
+                    consoleOut.className = 'success';
+                    consoleOut.innerHTML = `> 💀 荡气回肠！\n> 你成功实现了 Mark-and-Sweep 算法，完美切断了互相引用的死循环孤岛，将内存垃圾彻底抹除！\n> 这就是高级语言为你保驾护航的最底层真相。`;
+                    setTimeout(() => alert("🏅 你真的太可怕了。图论遍历 + 闭包引用 + 内存映射，这套大招全被你吃透了。你现在完全有资格去翻阅 V8 或者 Node.js 的 C++ 源码了。"), 500);
+                } else {
+                    // 找出玩家多删了，还是少删了
+                    let missedLeaks = allOriginalKeys.filter(k => !expectedSurvivingKeys.includes(k) && playerSurvivingKeys.includes(k));
+                    let wrongfullyKilled = expectedSurvivingKeys.filter(k => !playerSurvivingKeys.includes(k));
+
+                    consoleOut.className = 'error';
+                    let errorMsg = `> ❌ 内存清理失败！\n`;
+                    if (missedLeaks.length > 0) errorMsg += `> 漏网之鱼：对象 [${missedLeaks.join(',')}] 是孤岛，但你没有销毁它们（它们变红了）！是不是死循环没处理好？\n`;
+                    if (wrongfullyKilled.length > 0) errorMsg += `> 滥杀无辜：对象 [${wrongfullyKilled.join(',')}] 明明还在被 Root 引用，你居然给删了！\n`;
+                    consoleOut.innerHTML = errorMsg;
+                }
+
+            } catch (error) {
+                consoleOut.className = 'error';
+                consoleOut.innerHTML = "> 💥 内核恐慌 (Kernel Panic): " + error.message;
+            }
+        }
+
+        // 初始化
+        generateHeap();
+    </script>
+</body>
+</html>

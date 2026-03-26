@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 第十四关 (动态规划)</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Consolas', 'Courier New', monospace;
+            background-color: #09090b;
+            color: #f43f5e;
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+        }
+
+        h1 { color: #fbbf24; text-shadow: 0 0 15px rgba(251, 191, 36, 0.5); margin-bottom: 5px; }
+        p { font-size: 16px; color: #a1a1aa; margin-bottom: 5px;}
+        .instruction { color: #f87171; margin-bottom: 15px; font-weight: bold; }
+
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #451a03;
+            color: #fbbf24;
+            border: 1px solid #fbbf24;
+            padding: 8px 15px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        #hint-btn:hover { background-color: #fbbf24; color: #000; }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #18181b;
+            border: 1px solid #fbbf24;
+            padding: 20px;
+            width: 550px;
+            color: #d4d4d8;
+            box-shadow: 0 0 25px rgba(251, 191, 36, 0.2);
+            z-index: 10;
+        }
+        .code-snippet { color: #60a5fa; font-family: monospace; white-space: pre;}
+
+        /* 数据块视图区 */
+        #heist-world {
+            display: flex;
+            gap: 15px;
+            background: #18181b;
+            padding: 20px;
+            border: 1px solid #3f3f46;
+            margin-bottom: 20px;
+            box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.8);
+            width: 760px;
+            overflow-x: auto;
+            align-items: center;
+        }
+
+        .data-cube {
+            min-width: 80px;
+            background: linear-gradient(145deg, #27272a, #18181b);
+            border: 1px solid #52525b;
+            border-radius: 8px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.5);
+            transition: 0.3s;
+            position: relative;
+        }
+        .data-cube .val { color: #fbbf24; font-size: 20px; font-weight: bold; }
+        .data-cube .wt { color: #38bdf8; font-size: 14px; margin-top: 5px; }
+        
+        #capacity-bar {
+            width: 760px;
+            height: 30px;
+            background-color: #27272a;
+            border: 2px solid #38bdf8;
+            border-radius: 15px;
+            margin-bottom: 20px;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: white;
+            text-shadow: 0 0 5px #000;
+        }
+        #capacity-fill {
+            position: absolute;
+            left: 0;
+            top: 0;
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #0284c7, #38bdf8);
+            z-index: 0;
+            transition: width 0.5s ease-in-out;
+        }
+        #capacity-text { z-index: 1; }
+
+        /* 代码输入区 */
+        #editor {
+            background: #000;
+            padding: 15px;
+            border: 1px solid #fbbf24;
+            border-radius: 8px;
+            width: 760px;
+            display: flex;
+        }
+
+        .line-numbers { color: #71717a; margin-right: 15px; text-align: right; user-select: none; line-height: 22px; }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #facc15; 
+            font-family: 'Consolas', monospace;
+            font-size: 15px;
+            width: 100%;
+            height: 300px;
+            outline: none;
+            resize: none;
+            line-height: 22px;
+            tab-size: 4;
+        }
+
+        .controls { margin-top: 15px; display: flex; gap: 15px; }
+
+        button.run-btn {
+            padding: 12px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #000;
+            background-color: #fbbf24;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(251, 191, 36, 0.4);
+        }
+        button.run-btn:hover { background-color: #fcd34d; }
+
+        button.rand-btn {
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #fbbf24;
+            background-color: #451a03;
+            border: 1px solid #78350f;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 760px;
+            padding: 15px;
+            background: #000;
+            color: #a1a1aa;
+            border-left: 4px solid #fbbf24;
+            font-size: 14px;
+            min-height: 80px;
+        }
+        .error { color: #ef4444 !important; border-left-color: #ef4444 !important; }
+        .success { color: #10b981; border-left-color: #10b981 !important;}
+        .warning { color: #f97316; border-left-color: #f97316 !important;}
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">💡 查阅《动态规划圣经》</button>
+    <div id="hint-box">
+        <strong>[0/1 背包问题：状态转移方程]</strong><br>
+        不要贪心！你需要一个一维数组 <code>dp</code>，长度为 <code>capacity + 1</code>，全部初始化为 0。<br>
+        <code>dp[j]</code> 表示：当背包容量为 j 时，能装下的最大价值。<br><br>
+        <strong>核心套娃逻辑（外层遍历物品，内层倒序遍历容量）：</strong><br>
+        <span class="code-snippet">for (let i = 0; i < weights.length; i++) {
+    // 必须倒序遍历容量，防止物品被重复放入！
+    for (let j = capacity; j >= weights[i]; j--) {
+        // 拿还是不拿？取最大值！
+        dp[j] = Math.max(dp[j], dp[j - weights[i]] + values[i]);
+    }
+}</span><br>
+        最后 <code>return dp[capacity];</code>
+    </div>
+
+    <h1>[Level 14] : 数据劫掠 (0/1 Knapsack DP)</h1>
+    <p>警告：发现高价值数据块，但下载带宽有限！普通的贪心算法会让你损失惨重。</p>
+    <p class="instruction">任务：使用动态规划计算出在不超过 capacity 的情况下，能获取的最大总 value。</p>
+
+    <div id="capacity-bar">
+        <div id="capacity-fill"></div>
+        <div id="capacity-text">总带宽限制 (Capacity): 0 GB</div>
+    </div>
+
+    <div id="heist-world"></div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11<br>12</div>
+        <textarea id="code-input" spellcheck="false">function optimizeHeist(capacity, weights, values) {
+    // capacity: 整数，背包总容量
+    // weights: 数组，每个数据块的体积 [5, 4, 6, 3]
+    // values:  数组，每个数据块的价值 [10, 40, 30, 50]
+    
+    // 社长，请写出你的状态转移方程：
+    
+    
+    
+}</textarea>
+    </div>
+
+    <div class="controls">
+        <button class="rand-btn" onclick="generateMission()">🎲 生成新的安保库</button>
+        <button class="run-btn" id="run-btn" onclick="runCode()">▶ 注入窃取算法 (Run)</button>
+    </div>
+
+    <div id="console">> 目标库已锁定。等待传入动态规划数组...</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        let currentCapacity = 0;
+        let currentWeights = [];
+        let currentValues = [];
+
+        // 官方解法，用于校验
+        function systemDP(W, wt, val) {
+            let n = wt.length;
+            let dp = new Array(W + 1).fill(0);
+            for (let i = 0; i < n; i++) {
+                for (let w = W; w >= wt[i]; w--) {
+                    dp[w] = Math.max(dp[w], dp[w - wt[i]] + val[i]);
+                }
+            }
+            return dp[W];
+        }
+
+        function generateMission() {
+            currentWeights = [];
+            currentValues = [];
+            
+            // 50% 概率强行生成一个“反贪心”的陷阱测试用例
+            if (Math.random() > 0.5) {
+                currentCapacity = 10;
+                currentWeights = [6, 5, 5];
+                currentValues = [65, 50, 50]; 
+                // 贪心会选 [6] (比值10.8)，总价值65。 DP会选 [5,5]，总价值100。
+            } else {
+                let numItems = Math.floor(Math.random() * 4) + 4; // 4 - 7 个物品
+                currentCapacity = Math.floor(Math.random() * 15) + 10; // 容量 10 - 25
+                for(let i=0; i<numItems; i++) {
+                    currentWeights.push(Math.floor(Math.random() * 8) + 2); // 重量 2-9
+                    currentValues.push(Math.floor(Math.random() * 50) + 10); // 价值 10-60
+                }
+            }
+
+            renderMission();
+            document.getElementById('console').innerHTML = `> 数据分布已生成。总容量：${currentCapacity}。建议放弃贪婪思维，启用全局最优解。`;
+            document.getElementById('console').className = '';
+        }
+
+        function renderMission() {
+            document.getElementById('capacity-text').innerText = `总带宽限制 (Capacity): ${currentCapacity} GB`;
+            const world = document.getElementById('heist-world');
+            world.innerHTML = '';
+            
+            for(let i=0; i<currentWeights.length; i++) {
+                world.innerHTML += `
+                    <div class="data-cube">
+                        <div class="val">💎 $${currentValues[i]}</div>
+                        <div class="wt">📦 ${currentWeights[i]} GB</div>
+                    </div>
+                `;
+            }
+        }
+
+        function runCode() {
+            let userInput = document.getElementById('code-input').value;
+            let consoleOut = document.getElementById('console');
+            
+            try {
+                if(!userInput.includes('function optimizeHeist')) {
+                    throw new Error("编译错误：未找到 `function optimizeHeist(capacity, weights, values)` 定义。");
+                }
+
+                // 沙箱执行
+                let executableCode = userInput + "\nreturn optimizeHeist(capMock, wtMock, valMock);";
+                let executePlayerCode = new Function('capMock', 'wtMock', 'valMock', executableCode);
+                
+                // 执行代码
+                let playerAnswer = executePlayerCode(currentCapacity, currentWeights, currentValues);
+
+                // ================== 硬核判卷系统 ==================
+                
+                if (typeof playerAnswer !== 'number') {
+                    throw new Error(`运行时错误：你必须返回一个数字（最大价值），但你返回了 ${typeof playerAnswer}。`);
+                }
+
+                let optimalAnswer = systemDP(currentCapacity, currentWeights, currentValues);
+
+                if (playerAnswer === optimalAnswer) {
+                    consoleOut.className = 'success';
+                    consoleOut.innerHTML = `> 🚀 破解成功！最优解提取完毕！\n> 你的算法成功抵御了贪心陷阱，精准推演出了最大价值：$${optimalAnswer}。\n> 这才是真正的运筹帷幄！`;
+                    document.getElementById('capacity-fill').style.width = '100%';
+                    document.getElementById('capacity-fill').style.background = 'linear-gradient(90deg, #10b981, #34d399)';
+                } else {
+                    consoleOut.className = 'warning';
+                    consoleOut.innerHTML = `> ⚠️ 计算偏差！\n> 你计算出的最大价值是: $${playerAnswer}。\n> 但经过系统 DP 引擎测算，真正的全局最优解应该是: $${optimalAnswer}。\n> 社长，你是不是不小心用了性价比排序的贪心算法？或者状态转移方程里的容量没倒序遍历导致重复拿取了？`;
+                    document.getElementById('capacity-fill').style.width = '50%';
+                    document.getElementById('capacity-fill').style.background = 'linear-gradient(90deg, #ef4444, #f87171)';
+                }
+
+            } catch (error) {
+                consoleOut.className = 'error';
+                consoleOut.innerHTML = "> 💥 引擎崩溃: " + error.message;
+            }
+        }
+
+        // 初始化
+        generateMission();
+    </script>
+</body>
+</html>

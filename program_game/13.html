@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 第十三关 (BFS寻路引擎)</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Consolas', 'Courier New', monospace;
+            background-color: #020617;
+            color: #38bdf8;
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+        }
+
+        h1 { color: #2dd4bf; text-shadow: 0 0 10px rgba(45, 212, 191, 0.5); margin-bottom: 5px; }
+        p { font-size: 16px; color: #94a3b8; margin-bottom: 5px;}
+        .instruction { color: #facc15; margin-bottom: 15px; font-weight: bold; }
+
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #134e4a;
+            color: #2dd4bf;
+            border: 1px solid #2dd4bf;
+            padding: 8px 15px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        #hint-btn:hover { background-color: #2dd4bf; color: #000; }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #0f172a;
+            border: 1px solid #2dd4bf;
+            padding: 15px;
+            width: 480px;
+            color: #cbd5e1;
+            box-shadow: 0 0 20px rgba(45, 212, 191, 0.3);
+            z-index: 10;
+        }
+
+        /* 迷宫视图区 */
+        #maze-world {
+            display: grid;
+            gap: 2px;
+            background: #0f172a;
+            padding: 10px;
+            border: 1px solid #1e293b;
+            margin-bottom: 20px;
+            box-shadow: 0 0 20px rgba(15, 23, 42, 0.8);
+        }
+
+        .maze-cell {
+            width: 40px;
+            height: 40px;
+            background-color: #1e293b;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 20px;
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+        .maze-cell.wall { background-color: #475569; box-shadow: inset 0 0 10px #000; }
+        .maze-cell.start { background-color: #3b82f6; color: white; font-weight: bold; box-shadow: 0 0 15px #3b82f6;}
+        .maze-cell.end { background-color: #ef4444; color: white; font-weight: bold; box-shadow: 0 0 15px #ef4444;}
+        .maze-cell.visited { background-color: rgba(45, 212, 191, 0.3); } /* 扫描过程的雷达波 */
+        .maze-cell.path { background-color: #2dd4bf; color: #000; font-weight: bold; box-shadow: 0 0 15px #2dd4bf; transform: scale(1.1); z-index: 2;}
+
+        /* 代码输入区 */
+        #editor {
+            background: #000;
+            padding: 15px;
+            border: 1px solid #38bdf8;
+            border-radius: 8px;
+            width: 780px;
+            display: flex;
+        }
+
+        .line-numbers { color: #0284c7; margin-right: 15px; text-align: right; user-select: none; line-height: 22px; }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #bae6fd; 
+            font-family: 'Consolas', monospace;
+            font-size: 15px;
+            width: 100%;
+            height: 380px; /* 给这道题留了足够大的空间 */
+            outline: none;
+            resize: none;
+            line-height: 22px;
+            tab-size: 4;
+        }
+
+        .controls { margin-top: 15px; display: flex; gap: 15px; }
+
+        button.run-btn {
+            padding: 12px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #000;
+            background-color: #2dd4bf;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(45, 212, 191, 0.4);
+        }
+        button.run-btn:hover { background-color: #5eead4; }
+
+        button.rand-btn {
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #2dd4bf;
+            background-color: #134e4a;
+            border: 1px solid #0f766e;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 780px;
+            padding: 15px;
+            background: #020617;
+            color: #94a3b8;
+            border-left: 4px solid #2dd4bf;
+            font-size: 14px;
+            min-height: 80px;
+        }
+        .error { color: #ef4444 !important; border-left-color: #ef4444 !important; }
+        .success { color: #2dd4bf; border-left-color: #2dd4bf !important;}
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">💡 查阅架构师蓝图</button>
+    <div id="hint-box">
+        <strong>[BFS 寻路核心步骤]</strong><br>
+        1. 准备一个队列 <code>queue = [start]</code>。<br>
+        2. 准备一个 <code>visited</code> 矩阵，防止走回头路。<br>
+        3. 准备一个 <code>parent</code> 字典/Map，记录当前节点是从哪个节点走过来的：<code>parent['r,c'] = [pr, pc]</code>。<br>
+        4. <code>while(queue.length > 0)</code>，弹出一个节点，检查上下左右 4 个方向。如果是终点，停止搜索！<br>
+        5. <strong>路径回溯：</strong> 从终点开始，顺着 <code>parent</code> 一直找回起点，翻转数组，就是最短路径！
+    </div>
+
+    <h1>[Level 13] : 雷达与寻路 (BFS Pathfinding)</h1>
+    <p>指挥官：探测器被困在迷宫中。0是空地，1是墙壁。起点🔵，终点🔴。</p>
+    <p class="instruction">任务：编写 BFS 算法，搜索最短路径，并 return 坐标数组 [[r1,c1], [r2,c2]...]。</p>
+
+    <div id="maze-world"></div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11<br>12<br>13<br>14<br>15<br>16<br>17<br>18</div>
+        <textarea id="code-input" spellcheck="false">function findShortestPath(maze, start, end) {
+    // start: [0, 0] | end: [6, 7] | maze: 2D array (0=空地, 1=墙壁)
+    // 提示：上下左右的偏移量
+    const dirs = [[-1,0], [1,0], [0,-1], [0,1]];
+    
+    // 你的寻路引擎逻辑写在这里...
+    
+    
+    
+    
+    
+    // 如果找不到路（被墙死死围住），返回空数组 []
+    return [];
+}</textarea>
+    </div>
+
+    <div class="controls">
+        <button class="rand-btn" onclick="generateMaze()">🎲 重新生成迷宫地形</button>
+        <button class="run-btn" id="run-btn" onclick="runCode()">▶ 部署寻路算法</button>
+    </div>
+
+    <div id="console">> 地形生成完毕。等待植入寻路核心...</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        const ROWS = 7;
+        const COLS = 8;
+        let currentMaze = [];
+        let startNode = [0, 0];
+        let endNode = [ROWS - 1, COLS - 1];
+
+        // 官方解法，用于校验玩家的最短路径长度是否最优
+        function systemBFS() {
+            let q = [startNode];
+            let visited = Array(ROWS).fill(0).map(() => Array(COLS).fill(false));
+            visited[startNode[0]][startNode[1]] = true;
+            let steps = 0;
+            const dirs = [[-1,0], [1,0], [0,-1], [0,1]];
+
+            while(q.length > 0) {
+                let size = q.length;
+                for(let i=0; i<size; i++) {
+                    let [r, c] = q.shift();
+                    if(r === endNode[0] && c === endNode[1]) return steps;
+                    
+                    for(let [dr, dc] of dirs) {
+                        let nr = r + dr, nc = c + dc;
+                        if(nr>=0 && nr<ROWS && nc>=0 && nc<COLS && currentMaze[nr][nc] === 0 && !visited[nr][nc]) {
+                            visited[nr][nc] = true;
+                            q.push([nr, nc]);
+                        }
+                    }
+                }
+                steps++;
+            }
+            return -1; // 无法到达
+        }
+
+        // 生成保证有解（或者有极大概率有解）的迷宫
+        function generateMaze() {
+            currentMaze = Array(ROWS).fill(0).map(() => Array(COLS).fill(0));
+            // 随机撒墙
+            for(let r=0; r<ROWS; r++) {
+                for(let c=0; c<COLS; c++) {
+                    if (Math.random() < 0.25) currentMaze[r][c] = 1;
+                }
+            }
+            // 保证起点终点不是墙
+            currentMaze[startNode[0]][startNode[1]] = 0;
+            currentMaze[endNode[0]][endNode[1]] = 0;
+
+            // 如果随机出来的迷宫无解，就强行挖出一条路（或者重新生成，这里用简单递归处理）
+            if(systemBFS() === -1) {
+                generateMaze();
+                return;
+            }
+
+            renderMaze();
+            document.getElementById('console').innerHTML = `> 迷宫矩阵 [${ROWS}x${COLS}] 重构完毕。雷达就绪。`;
+            document.getElementById('console').className = '';
+        }
+
+        function renderMaze() {
+            const world = document.getElementById('maze-world');
+            world.style.gridTemplateColumns = `repeat(${COLS}, 40px)`;
+            world.innerHTML = '';
+            
+            for(let r=0; r<ROWS; r++) {
+                for(let c=0; c<COLS; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'maze-cell';
+                    cell.id = `cell-${r}-${c}`;
+                    
+                    if (r === startNode[0] && c === startNode[1]) {
+                        cell.classList.add('start');
+                        cell.innerText = 'S';
+                    } else if (r === endNode[0] && c === endNode[1]) {
+                        cell.classList.add('end');
+                        cell.innerText = 'E';
+                    } else if (currentMaze[r][c] === 1) {
+                        cell.classList.add('wall');
+                    }
+                    world.appendChild(cell);
+                }
+            }
+        }
+
+        async function playPathAnimation(path) {
+            // 先清理之前的动画
+            document.querySelectorAll('.maze-cell.path').forEach(el => el.classList.remove('path'));
+            
+            // 逐步点亮路径
+            for(let i=0; i<path.length; i++) {
+                let [r, c] = path[i];
+                if ((r===startNode[0] && c===startNode[1]) || (r===endNode[0] && c===endNode[1])) continue;
+                
+                const cell = document.getElementById(`cell-${r}-${c}`);
+                cell.classList.add('path');
+                cell.innerText = '•';
+                await new Promise(res => setTimeout(res, 100)); // 动画延迟
+            }
+        }
+
+        function runCode() {
+            let userInput = document.getElementById('code-input').value;
+            let consoleOut = document.getElementById('console');
+            
+            try {
+                if(!userInput.includes('function findShortestPath')) {
+                    throw new Error("编译错误：未找到 `function findShortestPath(maze, start, end)` 定义。");
+                }
+
+                // 沙箱执行
+                let executableCode = userInput + "\nreturn findShortestPath(mazeMock, startMock, endMock);";
+                let executePlayerCode = new Function('mazeMock', 'startMock', 'endMock', executableCode);
+                
+                // 深拷贝防止玩家污染原数据
+                let mazeCopy = JSON.parse(JSON.stringify(currentMaze));
+                let playerPath = executePlayerCode(mazeCopy, startNode, endNode);
+
+                // ================== 硬核判卷系统 ==================
+                
+                if (!Array.isArray(playerPath)) {
+                    throw new Error("运行时错误：你必须返回一个包含坐标的二维数组，例如 [[0,0], [0,1]]。");
+                }
+
+                if (playerPath.length === 0) {
+                    consoleOut.className = 'error';
+                    consoleOut.innerHTML = `> ❌ 寻路失败！你的算法没有找到终点返回了空数组。`;
+                    return;
+                }
+
+                // 1. 验证起点和终点
+                let pStart = playerPath[0];
+                let pEnd = playerPath[playerPath.length - 1];
+                if (pStart[0] !== startNode[0] || pStart[1] !== startNode[1]) throw new Error("造假警告：路径的起点不是 [0, 0]！");
+                if (pEnd[0] !== endNode[0] || pEnd[1] !== endNode[1]) throw new Error("造假警告：路径的终点没有到达目标！");
+
+                // 2. 验证路径是否连续且没有穿墙
+                for(let i=1; i<playerPath.length; i++) {
+                    let prev = playerPath[i-1];
+                    let curr = playerPath[i];
+                    
+                    // 检查穿墙和越界
+                    if (curr[0]<0 || curr[0]>=ROWS || curr[1]<0 || curr[1]>=COLS) throw new Error(`越界警告：算法试图走出地图边界 [${curr}]！`);
+                    if (currentMaze[curr[0]][curr[1]] === 1) throw new Error(`撞墙警告：坐标 [${curr}] 是一堵墙！你的算法穿墙了！`);
+                    
+                    // 检查连续性 (曼哈顿距离必须是 1)
+                    let dist = Math.abs(curr[0] - prev[0]) + Math.abs(curr[1] - prev[1]);
+                    if (dist !== 1) throw new Error(`瞬移警告：从 [${prev}] 到 [${curr}] 不是相邻的格子！你不能斜着走或瞬移！`);
+                }
+
+                // 3. 验证是否是最短路径！(使用官方解法的步数比对)
+                let optimalSteps = systemBFS();
+                let playerSteps = playerPath.length - 1; // 路径长度减去起点
+
+                if (playerSteps === optimalSteps) {
+                    consoleOut.className = 'success';
+                    consoleOut.innerHTML = `> 🚀 完美寻路！你成功使用 BFS 找到了最优解，耗费步数 ${playerSteps}。\n> 正在雷达上绘制你的算法路径...`;
+                    playPathAnimation(playerPath);
+                } else {
+                    consoleOut.className = 'warning';
+                    consoleOut.innerHTML = `> ⚠️ 绕路警告！你找到了终点，但你的路径花了 ${playerSteps} 步。\n> 官方雷达显示，最短路径只需要 ${optimalSteps} 步。\n> 提示：检查你的 BFS 是否正确使用了 Queue？DFS 是找不到最短路径的！`;
+                    playPathAnimation(playerPath);
+                }
+
+            } catch (error) {
+                consoleOut.className = 'error';
+                consoleOut.innerHTML = "> 💥 引擎崩溃: " + error.message;
+            }
+        }
+
+        // 初始化
+        generateMaze();
+    </script>
+</body>
+</html>

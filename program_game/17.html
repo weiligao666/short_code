@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 第十七关 (虚拟机与字节码)</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Courier New', Courier, monospace;
+            background-color: #110800;
+            color: #ffb000; /* CRT 琥珀色 */
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+            text-shadow: 0 0 5px rgba(255, 176, 0, 0.5);
+        }
+
+        h1 { color: #ff8c00; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 2px;}
+        p { font-size: 16px; color: #cc8800; margin-bottom: 5px;}
+        .instruction { color: #ff5500; margin-bottom: 15px; font-weight: bold; }
+
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #221100;
+            color: #ffb000;
+            border: 1px solid #ffb000;
+            padding: 8px 15px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(255, 176, 0, 0.3);
+            text-transform: uppercase;
+        }
+        #hint-btn:hover { background-color: #ffb000; color: #000; }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #1a0d00;
+            border: 1px solid #ffb000;
+            padding: 20px;
+            width: 580px;
+            box-shadow: 0 0 20px rgba(255, 176, 0, 0.5);
+            z-index: 10;
+        }
+
+        /* 内存与寄存器视图区 */
+        #hardware-world {
+            display: flex;
+            gap: 20px;
+            background: #0a0500;
+            padding: 20px;
+            border: 2px solid #ffb000;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            box-shadow: inset 0 0 20px rgba(255, 176, 0, 0.2);
+            width: 780px;
+        }
+
+        .hardware-panel {
+            flex: 1;
+            border: 1px dashed #cc8800;
+            padding: 10px;
+            height: 150px;
+            overflow-y: auto;
+        }
+        .hardware-panel h3 { margin: 0 0 10px 0; font-size: 14px; border-bottom: 1px solid #cc8800; padding-bottom: 5px; }
+        
+        #memory-view { word-break: break-all; font-size: 18px; letter-spacing: 3px; }
+        .pc-highlight { background-color: #ffb000; color: #000; font-weight: bold; padding: 0 2px;}
+
+        /* 代码输入区 */
+        #editor {
+            background: #050200;
+            padding: 15px;
+            border: 2px solid #ffb000;
+            width: 780px;
+            display: flex;
+        }
+
+        .line-numbers { color: #885500; margin-right: 15px; text-align: right; user-select: none; line-height: 22px; }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #ffcc00; 
+            font-family: 'Courier New', monospace;
+            font-size: 16px;
+            width: 100%;
+            height: 380px;
+            outline: none;
+            resize: none;
+            line-height: 22px;
+            tab-size: 4;
+        }
+
+        .controls { margin-top: 15px; display: flex; gap: 15px; }
+
+        button.run-btn {
+            padding: 12px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #000;
+            background-color: #ffb000;
+            border: none;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(255, 176, 0, 0.6);
+            text-transform: uppercase;
+        }
+        button.run-btn:hover { background-color: #ffcc00; }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 780px;
+            padding: 15px;
+            background: #000;
+            border: 2px solid #ffb000;
+            font-size: 14px;
+            min-height: 80px;
+        }
+        .error { color: #ff0000 !important; text-shadow: 0 0 5px #ff0000; }
+        .success { color: #00ff00 !important; text-shadow: 0 0 5px #00ff00; }
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">[ 指令集架构手册 ]</button>
+    <div id="hint-box">
+        <strong>[CPU 核心运行周期]</strong><br><br>
+        1. 初始化 <code>let stack = []; let pc = 0; let output = [];</code><br>
+        2. 开启时钟周期：<code>while (pc < program.length)</code><br>
+        3. 提取指令：<code>let opcode = program[pc];</code><br>
+        4. 执行指令：<br>
+        &nbsp;&nbsp;- 如果是 <code>0</code>，直接 <code>break;</code><br>
+        &nbsp;&nbsp;- 如果是 <code>1 (PUSH)</code>，你需要把 <code>program[pc + 1]</code> 压入栈，并且 <strong>PC 要额外加 1，因为你吃掉了一个操作数！</strong><br>
+        &nbsp;&nbsp;- 如果是 <code>2 (ADD)</code>，注意出栈顺序，先 pop 的是右操作数 (b)，后 pop 的是左操作数 (a)，结果入栈。<br>
+        5. 步进：无论如何，循环最后都要 <code>pc++;</code> 让指针走向下一条指令。<br>
+        6. 返回 <code>output</code> 数组。
+    </div>
+
+    <h1>[Level 17] : 硅基黎明 (Stack Virtual Machine)</h1>
+    <p>BIOS: 引导扇区加载完毕。你需要编写一个基于栈的虚拟机，解析并执行字节码。</p>
+    <p class="instruction">任务：实现 execute() 函数，按照指令集要求处理栈空间，并收集 PRINT 的输出。</p>
+
+    <div id="hardware-world">
+        <div class="hardware-panel" style="flex: 2;">
+            <h3>[ROM] 字节码内存映射 (Bytecode)</h3>
+            <div id="memory-view"></div>
+        </div>
+        <div class="hardware-panel">
+            <h3>[RAM] 运算栈 (Stack)</h3>
+            <div id="stack-view">等待执行...</div>
+        </div>
+    </div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11<br>12<br>13<br>14<br>15<br>16</div>
+        <textarea id="code-input" spellcheck="false">function execute(program) {
+    let stack = [];
+    let pc = 0;
+    let output = [];
+
+    // 开始 CPU 时钟周期
+    while (pc < program.length) {
+        let opcode = program[pc];
+        
+        // 你的硬件指令解码器写在这里
+        // 提示：0=HALT, 1=PUSH, 2=ADD, 3=MUL, 4=PRINT
+        
+        
+        
+        pc++;
+    }
+    
+    return output;
+}</textarea>
+    </div>
+
+    <div class="controls">
+        <button class="run-btn" id="run-btn" onclick="runCode()">[ BOOT SEQUENCE ]</button>
+    </div>
+
+    <div id="console">> V8 引擎内核启动中... 等待解释器写入。</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        // 测试程序：计算 (5 + 10) * 2，并打印结果。最后停机。
+        // 相当于: PUSH 5, PUSH 10, ADD, PUSH 2, MUL, PRINT, HALT
+        const testProgram = [1, 5, 1, 10, 2, 1, 2, 3, 4, 0];
+        const expectedOutput = [30];
+
+        function renderMemory(pc = -1) {
+            const memView = document.getElementById('memory-view');
+            memView.innerHTML = testProgram.map((byte, index) => {
+                let hex = byte.toString(16).padStart(2, '0').toUpperCase();
+                if (index === pc) {
+                    return `<span class="pc-highlight">${hex}</span>`;
+                }
+                return hex;
+            }).join(' ');
+        }
+
+        renderMemory();
+
+        async function playVMAnimation(program, executeFunc) {
+            const runBtn = document.getElementById('run-btn');
+            runBtn.disabled = true;
+            
+            let stack = [];
+            let pc = 0;
+            let output = [];
+            let consoleOut = document.getElementById('console');
+            consoleOut.innerHTML = "> 开始逐行执行字节码...\n";
+
+            while (pc < program.length) {
+                renderMemory(pc);
+                document.getElementById('stack-view').innerText = `[ ${stack.join(', ')} ]`;
+                
+                let opcode = program[pc];
+                let opName = "UNKNOWN";
+
+                if (opcode === 0) { opName = "HALT"; break; }
+                else if (opcode === 1) { 
+                    opName = `PUSH ${program[pc+1]}`; 
+                    stack.push(program[pc+1]); 
+                    pc++; 
+                }
+                else if (opcode === 2) { 
+                    opName = "ADD"; 
+                    let b = stack.pop(); let a = stack.pop(); stack.push(a+b); 
+                }
+                else if (opcode === 3) { 
+                    opName = "MUL"; 
+                    let b = stack.pop(); let a = stack.pop(); stack.push(a*b); 
+                }
+                else if (opcode === 4) { 
+                    opName = "PRINT"; 
+                    output.push(stack.pop()); 
+                }
+
+                consoleOut.innerHTML += `> PC:${pc.toString().padStart(2,'0')} | EXEC: ${opName}\n`;
+                consoleOut.scrollTop = consoleOut.scrollHeight;
+
+                pc++;
+                await new Promise(r => setTimeout(r, 600)); // 放慢时钟周期让玩家看清楚
+            }
+            
+            renderMemory(pc);
+            document.getElementById('stack-view').innerText = `[ ${stack.join(', ')} ]`;
+            consoleOut.innerHTML += `\n> 虚拟机挂起。最终输出: [${output.join(', ')}]`;
+            runBtn.disabled = false;
+        }
+
+        function runCode() {
+            let userInput = document.getElementById('code-input').value;
+            let consoleOut = document.getElementById('console');
+            
+            try {
+                if(!userInput.includes('function execute(program)')) {
+                    throw new Error("ROM 损坏：未找到 `execute` 函数。");
+                }
+
+                let executableCode = userInput + "\nreturn execute(progMock);";
+                let executePlayerCode = new Function('progMock', executableCode);
+                
+                // 执行代码
+                let playerOutput = executePlayerCode([...testProgram]);
+
+                // 验证结果
+                if (JSON.stringify(playerOutput) === JSON.stringify(expectedOutput)) {
+                    consoleOut.className = 'success';
+                    consoleOut.innerHTML = `> 校验通过！你的代码逻辑正确，正在挂载硬件模拟器回放过程...`;
+                    playVMAnimation(testProgram, executePlayerCode).then(() => {
+                        setTimeout(() => alert("💻 你真的通关了计算机体系结构！现在的你已经知道一段 JS 是怎么在 V8 引擎底层的 Ignition 解释器里跑起来的了！"), 500);
+                    });
+                } else {
+                    consoleOut.className = 'error';
+                    consoleOut.innerHTML = `> ❌ 运算错误！\n> 预期 PRINT 输出应为: [30] (因为 (5+10)*2=30)\n> 但你的虚拟机输出了: [${playerOutput}]\n> 提示：检查 PUSH 指令是不是忘了吃掉操作数让 PC 多走一步？或者出栈顺序反了？`;
+                }
+
+            } catch (error) {
+                consoleOut.className = 'error';
+                consoleOut.innerHTML = "> 💥 CPU 异常中断 (Segmentation Fault): " + error.message;
+            }
+        }
+    </script>
+</body>
+</html>

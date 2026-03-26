@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 第十五关 (AST 语法解析器)</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Consolas', 'Courier New', monospace;
+            background-color: #1e1e1e;
+            color: #d4d4d4;
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+        }
+
+        h1 { color: #569cd6; text-shadow: 0 0 10px rgba(86, 156, 214, 0.4); margin-bottom: 5px; }
+        p { font-size: 16px; color: #9cdcfe; margin-bottom: 5px;}
+        .instruction { color: #c586c0; margin-bottom: 15px; font-weight: bold; }
+
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #2d2d30;
+            color: #569cd6;
+            border: 1px solid #569cd6;
+            padding: 8px 15px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        #hint-btn:hover { background-color: #569cd6; color: #fff; }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #252526;
+            border: 1px solid #569cd6;
+            padding: 20px;
+            width: 550px;
+            color: #d4d4d4;
+            box-shadow: 0 0 25px rgba(0, 0, 0, 0.5);
+            z-index: 10;
+        }
+        .code-snippet { color: #ce9178; font-family: monospace; white-space: pre;}
+
+        /* 面板容器 */
+        .workspace {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        /* 状态面板 */
+        .panel {
+            background: #252526;
+            border: 1px solid #333;
+            border-radius: 8px;
+            width: 380px;
+            height: 300px;
+            padding: 15px;
+            overflow-y: auto;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+        .panel h3 { margin-top: 0; color: #4ec9b0; font-size: 16px; border-bottom: 1px solid #333; padding-bottom: 5px; }
+        pre { margin: 0; font-size: 13px; color: #9cdcfe; white-space: pre-wrap; }
+
+        /* 代码输入区 */
+        #editor {
+            background: #1e1e1e;
+            padding: 15px;
+            border: 1px solid #569cd6;
+            border-radius: 8px;
+            width: 790px;
+            display: flex;
+        }
+
+        .line-numbers { color: #858585; margin-right: 15px; text-align: right; user-select: none; line-height: 22px; }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #dcdcaa; 
+            font-family: 'Consolas', monospace;
+            font-size: 15px;
+            width: 100%;
+            height: 380px;
+            outline: none;
+            resize: none;
+            line-height: 22px;
+            tab-size: 4;
+        }
+
+        .controls { margin-top: 15px; display: flex; gap: 15px; }
+
+        button.run-btn {
+            padding: 12px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #1e1e1e;
+            background-color: #569cd6;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(86, 156, 214, 0.3);
+        }
+        button.run-btn:hover { background-color: #9cdcfe; }
+
+        button.rand-btn {
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #569cd6;
+            background-color: #2d2d30;
+            border: 1px solid #333;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 790px;
+            padding: 15px;
+            background: #000;
+            color: #ccc;
+            border-left: 4px solid #569cd6;
+            font-size: 14px;
+            min-height: 80px;
+        }
+        .error { color: #f44336 !important; border-left-color: #f44336 !important; }
+        .success { color: #4af626; border-left-color: #4af626 !important;}
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">💡 Babel 架构师笔记</button>
+    <div id="hint-box">
+        <strong>[AST Parser 核心思路]</strong><br>
+        1. 维护一个全局指针 <code>let current = 0;</code> 来记录当前读到了哪个 Token。<br>
+        2. 写一个内部的递归函数 <code>function walk() {}</code>：<br>
+        &nbsp;&nbsp;&nbsp;a. 如果遇到 <code>number</code>，返回 <code>{ type: 'NumberLiteral', value: token.value }</code>，并且 <code>current++</code>。<br>
+        &nbsp;&nbsp;&nbsp;b. 如果遇到 <code>paren</code> 且值为 <code>(</code>，跳过括号，读取函数名。创建一个节点 <code>{ type: 'CallExpression', name: '函数名', params: [] }</code>。<br>
+        &nbsp;&nbsp;&nbsp;c. 只要没遇到右括号 <code>)</code>，就不断递归调用 <code>walk()</code> 并把结果推入 <code>params</code> 中。<br>
+        &nbsp;&nbsp;&nbsp;d. 跳过右括号，返回这个节点。<br>
+        3. 外部直接 <code>return walk();</code> 即可。<br><br>
+        这是极度考验你对<strong>递归作用域</strong>和<strong>游标控制</strong>的顶级题目！
+    </div>
+
+    <h1>[Level 15] : 造物主引擎 (AST Parser)</h1>
+    <p>总架构师：这是 LISP 风格的源代码。系统已将其 Token 化。</p>
+    <p class="instruction">任务：编写 Parser，将线性 Token 数组转化为嵌套的抽象语法树 (AST) 对象。</p>
+
+    <div class="workspace">
+        <div class="panel">
+            <h3>[输入] Token Stream</h3>
+            <pre id="tokens-view"></pre>
+        </div>
+        <div class="panel">
+            <h3>[输出] Abstract Syntax Tree</h3>
+            <pre id="ast-view">等待编译...</pre>
+        </div>
+    </div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11<br>12<br>13<br>14<br>15<br>16<br>17<br>18</div>
+        <textarea id="code-input" spellcheck="false">function parse(tokens) {
+    let current = 0;
+
+    function walk() {
+        let token = tokens[current];
+        
+        // 你的编译魔法写在这里...
+        // 提示：处理 NumberLiteral 和 CallExpression
+        
+        
+        
+        
+    }
+
+    // 启动解析
+    return walk();
+}</textarea>
+    </div>
+
+    <div class="controls">
+        <button class="rand-btn" onclick="generateCode()">🔄 注入新的源代码</button>
+        <button class="run-btn" id="run-btn" onclick="runCode()">▶ 执行语法分析 (Parse)</button>
+    </div>
+
+    <div id="console">> 词法分析完毕。等待 AST 构建...</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        // 官方的词法分析器 (Lexer) - 玩家不需要写这个
+        function tokenizer(input) {
+            let current = 0;
+            let tokens = [];
+            while (current < input.length) {
+                let char = input[current];
+                if (char === '(' || char === ')') {
+                    tokens.push({ type: 'paren', value: char });
+                    current++; continue;
+                }
+                let WHITESPACE = /\s/;
+                if (WHITESPACE.test(char)) {
+                    current++; continue;
+                }
+                let NUMBERS = /[0-9]/;
+                if (NUMBERS.test(char)) {
+                    let value = '';
+                    while (NUMBERS.test(char)) {
+                        value += char;
+                        char = input[++current];
+                    }
+                    tokens.push({ type: 'number', value });
+                    continue;
+                }
+                let LETTERS = /[a-z]/i;
+                if (LETTERS.test(char)) {
+                    let value = '';
+                    while (LETTERS.test(char)) {
+                        value += char;
+                        char = input[++current];
+                    }
+                    tokens.push({ type: 'name', value });
+                    continue;
+                }
+                throw new TypeError('I dont know what this character is: ' + char);
+            }
+            return tokens;
+        }
+
+        // 官方的语法解析器 (用于对答案)
+        function systemParse(tokens) {
+            let current = 0;
+            function walk() {
+                let token = tokens[current];
+                if (token.type === 'number') {
+                    current++;
+                    return { type: 'NumberLiteral', value: token.value };
+                }
+                if (token.type === 'paren' && token.value === '(') {
+                    token = tokens[++current];
+                    let node = { type: 'CallExpression', name: token.value, params: [] };
+                    token = tokens[++current];
+                    while ((token.type !== 'paren') || (token.type === 'paren' && token.value !== ')')) {
+                        node.params.push(walk());
+                        token = tokens[current];
+                    }
+                    current++;
+                    return node;
+                }
+                throw new TypeError(token.type);
+            }
+            return walk();
+        }
+
+        let rawCode = "";
+        let currentTokens = [];
+        let expectedAST = {};
+
+        function generateCode() {
+            const codeSnippets = [
+                "(add 2 (subtract 4 2))",
+                "(concat (trim str) (upper case))",
+                "(multiply 5 (add 10 5))"
+            ];
+            rawCode = codeSnippets[Math.floor(Math.random() * codeSnippets.length)];
+            currentTokens = tokenizer(rawCode);
+            expectedAST = systemParse(currentTokens);
+
+            document.getElementById('tokens-view').innerText = `// Source Code:\n// ${rawCode}\n\n` + JSON.stringify(currentTokens, null, 2);
+            document.getElementById('ast-view').innerText = "等待编译...";
+            document.getElementById('console').innerHTML = `> 成功载入源代码: ${rawCode}。`;
+            document.getElementById('console').className = '';
+        }
+
+        function runCode() {
+            let userInput = document.getElementById('code-input').value;
+            let consoleOut = document.getElementById('console');
+            
+            try {
+                if(!userInput.includes('function parse(tokens)')) {
+                    throw new Error("编译错误：未找到 `function parse(tokens)` 定义。");
+                }
+
+                // 沙箱执行
+                let executableCode = userInput + "\nreturn parse(tokensMock);";
+                let executePlayerCode = new Function('tokensMock', executableCode);
+                
+                // 深拷贝防止玩家污染原 Token
+                let tokensCopy = JSON.parse(JSON.stringify(currentTokens));
+                let playerAST = executePlayerCode(tokensCopy);
+
+                // 渲染玩家生成的 AST
+                document.getElementById('ast-view').innerText = JSON.stringify(playerAST, null, 2);
+
+                // 深度比较
+                if (JSON.stringify(playerAST) === JSON.stringify(expectedAST)) {
+                    consoleOut.className = 'success';
+                    consoleOut.innerHTML = `> 🚀 编译通过！\n> 天哪，你成功写出了编译器的核心骨架！你的 AST 与标准 Babel 解析器的输出完全一致。`;
+                } else {
+                    consoleOut.className = 'error';
+                    consoleOut.innerHTML = `> ❌ 语法树生成错误！\n> 你生成的树结构与目标不符。请检查左侧的 Token 流，注意看右括号是不是被正确消费了？你的递归是不是提前退出了？`;
+                }
+
+            } catch (error) {
+                consoleOut.className = 'error';
+                consoleOut.innerHTML = "> 💥 解析器崩溃 (Crash): " + error.message;
+            }
+        }
+
+        // 初始化
+        generateCode();
+    </script>
+</body>
+</html>

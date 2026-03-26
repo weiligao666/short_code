@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 第一关</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Courier New', Courier, monospace; /* 程序员专属字体 */
+            background-color: #1e1e1e; /* 经典代码编辑器深色背景 */
+            color: #d4d4d4;
+            height: 100vh;
+            margin: 0;
+            padding-top: 50px;
+        }
+
+        h1 { color: #569cd6; }
+        p { font-size: 18px; color: #9cdcfe; margin-bottom: 5px;}
+        .hint { color: #6a9955; font-style: italic; margin-bottom: 30px; }
+
+        /* 游戏视图区 */
+        #game-world {
+            display: flex;
+            gap: 10px;
+            background: #252526;
+            padding: 20px;
+            border-radius: 8px;
+            border: 1px solid #333;
+            margin-bottom: 30px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+        }
+
+        .cell {
+            width: 80px;
+            height: 80px;
+            background-color: #333;
+            border: 2px dashed #555;
+            border-radius: 8px;
+            font-size: 50px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: all 0.3s ease;
+        }
+
+        /* 代码输入区 */
+        #editor {
+            background: #000;
+            padding: 20px;
+            border-radius: 8px;
+            border: 1px solid #444;
+            width: 500px;
+        }
+
+        .line-number { color: #858585; margin-right: 10px; user-select: none; }
+        
+        input {
+            background: transparent;
+            border: none;
+            color: #ce9178; /* 字符串/代码高亮色 */
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 20px;
+            width: 80%;
+            outline: none;
+        }
+
+        input::placeholder { color: #444; }
+
+        button {
+            margin-top: 20px;
+            padding: 10px 30px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #1e1e1e;
+            background-color: #4af626;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        button:hover { background-color: #3bd11e; }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 20px;
+            width: 500px;
+            padding: 15px;
+            background: #000;
+            color: #ccc;
+            border-left: 4px solid #4af626;
+            font-size: 16px;
+            min-height: 20px;
+        }
+        .error { color: #f44336; border-left-color: #f44336 !important; }
+        .success { color: #4af626; }
+
+    </style>
+</head>
+<body>
+
+    <h1>[Level 1] : 移动指令</h1>
+    <p>任务：控制机器人(robot)向右移动，获取电池。</p>
+    <p class="hint">// 提示：尝试使用对象方法 robot.moveRight();</p>
+
+    <div id="game-world">
+        <div class="cell" id="cell-0">🤖</div>
+        <div class="cell" id="cell-1">🔋</div>
+        <div class="cell" id="cell-2"></div>
+    </div>
+
+    <div id="editor">
+        <span class="line-number">1</span> 
+        <input type="text" id="code-input" placeholder="在这里输入你的代码..." autocomplete="off">
+    </div>
+
+    <button onclick="runCode()">▶ 运行代码 (Run)</button>
+
+    <div id="console">等待执行...</div>
+
+    <script>
+        function runCode() {
+            // 获取玩家输入的代码
+            let rawInput = document.getElementById('code-input').value;
+            let consoleOut = document.getElementById('console');
+            
+            // 去除多余的空格，方便做容错处理
+            let cleanCode = rawInput.replace(/\s/g, '');
+
+            // 检查逻辑
+            if (cleanCode === 'robot.moveRight();' || cleanCode === 'robot.moveRight()') {
+                // 语法正确！执行动画
+                document.getElementById('cell-0').innerHTML = '';
+                document.getElementById('cell-1').innerHTML = '🤖';
+                
+                consoleOut.className = 'success';
+                consoleOut.innerHTML = "> 执行成功！<br>> 🤖 获取了 🔋。<br>> 准备好迎接第二关了吗？";
+                
+                setTimeout(() => {
+                    alert("🎉 恭喜！你写出了第一行代码，完美通关！");
+                }, 500);
+
+            } else if (cleanCode === '') {
+                consoleOut.className = 'error';
+                consoleOut.innerHTML = "> 错误：代码不能为空，请输入指令。";
+            } else if (cleanCode.includes('moveright') && !cleanCode.includes('moveRight')) {
+                 consoleOut.className = 'error';
+                 consoleOut.innerHTML = "> 语法错误：JavaScript 区分大小写。注意大写字母 'R'。";
+            } else if (!cleanCode.includes('robot.')) {
+                 consoleOut.className = 'error';
+                 consoleOut.innerHTML = "> 语法错误：你忘记指定是谁在执行动作了。请在前面加上 'robot.'";
+            } else if (!cleanCode.includes('()')) {
+                 consoleOut.className = 'error';
+                 consoleOut.innerHTML = "> 语法错误：调用方法（动作）时，必须加上括号 '()'。";
+            } else {
+                consoleOut.className = 'error';
+                consoleOut.innerHTML = "> 语法错误：无法识别的指令 ` " + rawInput + " `。请参考绿色提示。";
+            }
+        }
+    </script>
+</body>
+</html>

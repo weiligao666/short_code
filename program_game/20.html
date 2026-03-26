@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极客代码 - 最终关 (RSA 密码学核心)</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: 'Consolas', 'Courier New', monospace;
+            background-color: #000000;
+            color: #ffffff;
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+        }
+
+        h1 { color: #ffffff; text-shadow: 0 0 10px #ffffff, 0 0 20px #888888; margin-bottom: 5px; letter-spacing: 2px;}
+        p { font-size: 16px; color: #aaaaaa; margin-bottom: 5px;}
+        .instruction { color: #ffcc00; margin-bottom: 15px; font-weight: bold; }
+
+        #hint-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #111111;
+            color: #ffffff;
+            border: 1px solid #ffffff;
+            padding: 8px 15px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        #hint-btn:hover { background-color: #ffffff; color: #000; }
+
+        #hint-box {
+            display: none;
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #0a0a0a;
+            border: 1px solid #ffffff;
+            padding: 20px;
+            width: 580px;
+            color: #dddddd;
+            box-shadow: 0 0 30px rgba(255, 255, 255, 0.2);
+            z-index: 10;
+        }
+
+        /* 密钥生成器视图区 */
+        #crypto-world {
+            display: flex;
+            gap: 15px;
+            background: #050505;
+            padding: 20px;
+            border: 1px solid #333333;
+            margin-bottom: 20px;
+            box-shadow: inset 0 0 40px rgba(0, 0, 0, 1);
+            width: 780px;
+            justify-content: space-between;
+        }
+
+        .crypto-panel {
+            flex: 1;
+            padding: 15px;
+            border: 1px dashed #555;
+            border-radius: 4px;
+        }
+        .crypto-panel h3 { margin-top: 0; color: #ffcc00; border-bottom: 1px solid #555; padding-bottom: 5px;}
+        .math-text { font-size: 14px; color: #00ffcc; margin: 5px 0;}
+        .secret-text { font-size: 14px; color: #ff3366; margin: 5px 0; font-weight: bold;}
+
+        /* 代码输入区 */
+        #editor {
+            background: #020202;
+            padding: 15px;
+            border: 1px solid #888;
+            border-radius: 8px;
+            width: 780px;
+            display: flex;
+        }
+
+        .line-numbers { color: #555; margin-right: 15px; text-align: right; user-select: none; line-height: 22px; }
+        
+        textarea {
+            background: transparent;
+            border: none;
+            color: #00ffcc; 
+            font-family: 'Consolas', monospace;
+            font-size: 15px;
+            width: 100%;
+            height: 380px;
+            outline: none;
+            resize: none;
+            line-height: 22px;
+            tab-size: 4;
+        }
+
+        .controls { margin-top: 15px; display: flex; gap: 15px; }
+
+        button.run-btn {
+            padding: 12px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #000;
+            background-color: #ffffff;
+            border: none;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.6);
+            text-transform: uppercase;
+        }
+        button.run-btn:hover { background-color: #cccccc; }
+
+        /* 终端输出区 */
+        #console {
+            margin-top: 15px;
+            width: 780px;
+            padding: 15px;
+            background: #000;
+            border: 1px solid #ffffff;
+            font-size: 14px;
+            min-height: 80px;
+            color: #aaa;
+        }
+        .error { color: #ff3366 !important; text-shadow: 0 0 5px #ff3366; }
+        .success { color: #00ffcc !important; text-shadow: 0 0 5px #00ffcc;}
+
+    </style>
+</head>
+<body>
+
+    <button id="hint-btn" onclick="toggleHint()">[ 图灵的密码本 (数论提示) ]</button>
+    <div id="hint-box">
+        <strong>1. 快速幂取模 (Modular Exponentiation)</strong><br>
+        不要直接 <code>base ** exp</code>！要利用二进制拆分：<br>
+        设定 <code>result = 1; base = base % mod;</code><br>
+        只要 <code>exp > 0</code>：<br>
+        如果 <code>exp % 2 === 1</code>，则 <code>result = (result * base) % mod;</code><br>
+        然后 <code>exp = Math.floor(exp / 2); base = (base * base) % mod;</code><br><br>
+        
+        <strong>2. 扩展欧几里得求逆元 (Extended Euclidean)</strong><br>
+        已知 e 和 phi，求 d 使得 (e * d) % phi = 1。<br>
+        维持几个变量：<code>let m0 = phi, x0 = 0, x1 = 1;</code><br>
+        只要 <code>e > 1</code>：<br>
+        &nbsp;&nbsp;<code>let q = Math.floor(e / phi);</code><br>
+        &nbsp;&nbsp;<code>let t = phi; phi = e % phi; e = t;</code><br>
+        &nbsp;&nbsp;<code>t = x0; x0 = x1 - q * x0; x1 = t;</code><br>
+        最后如果 <code>x1 < 0</code>，让 <code>x1 += m0;</code><br>
+        返回 <code>x1</code> 就是私钥 d！
+    </div>
+
+    <h1>[Level 20] : 最终禁忌 (RSA Cryptography)</h1>
+    <p>Rivest, Shamir, Adleman: 所有的秘密，都藏在质数的乘积里。</p>
+    <p class="instruction">任务：手写快速幂取模算法加密信息，并实现扩展欧几里得算法计算私钥 d 解密信息。</p>
+
+    <div id="crypto-world">
+        <div class="crypto-panel">
+            <h3>[公钥系统 Public Key]</h3>
+            <div class="math-text" id="val-p">质数 p: 生成中...</div>
+            <div class="math-text" id="val-q">质数 q: 生成中...</div>
+            <div class="math-text" id="val-n">模数 n: 生成中...</div>
+            <div class="math-text" id="val-phi">欧拉函数 phi: 生成中...</div>
+            <div class="math-text" style="color: #fff; font-weight: bold;" id="val-e">公钥 e: 提取中...</div>
+        </div>
+        <div class="crypto-panel">
+            <h3>[私钥解密 Private Key]</h3>
+            <div class="secret-text" id="val-d">私钥 d (待计算): ???</div>
+            <hr style="border-color:#333">
+            <div class="math-text" id="val-msg">原始情报 M: 666</div>
+            <div class="math-text" id="val-cipher">加密后 C (M^e % n): ???</div>
+            <div class="secret-text" id="val-decrypt">解密后 M (C^d % n): ???</div>
+        </div>
+    </div>
+
+    <div id="editor">
+        <div class="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11<br>12<br>13<br>14<br>15<br>16</div>
+        <textarea id="code-input" spellcheck="false">// 任务 1：快速幂取模，计算 (base^exp) % mod
+function modPow(base, exp, mod) {
+    
+    
+    
+}
+
+// 任务 2：扩展欧几里得算法，求 e 对于 phi 的模反元素 d
+function modInverse(e, phi) {
+    
+    
+    
+}</textarea>
+    </div>
+
+    <div class="controls">
+        <button class="run-btn" id="run-btn" onclick="runCode()">[ DECRYPT THE UNIVERSE ]</button>
+    </div>
+
+    <div id="console">> 量子态已塌缩。等待注入数学常量...</div>
+
+    <script>
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.display = hintBox.style.display === 'block' ? 'none' : 'block';
+        }
+
+        // JS 内置的正确解法，用于校验
+        function systemModPow(b, e, m) {
+            let res = 1;
+            b = b % m;
+            while (e > 0) {
+                if (e % 2 === 1) res = (res * b) % m;
+                e = Math.floor(e / 2);
+                b = (b * b) % m;
+            }
+            return res;
+        }
+
+        function systemModInverse(e, phi) {
+            let m0 = phi, t, q;
+            let x0 = 0, x1 = 1;
+            if (phi === 1) return 0;
+            while (e > 1) {
+                q = Math.floor(e / phi);
+                t = phi;
+                phi = e % phi; e = t;
+                t = x0;
+                x0 = x1 - q * x0;
+                x1 = t;
+            }
+            if (x1 < 0) x1 += m0;
+            return x1;
+        }
+
+        // 随机质数池 (保证不大不小，防止溢出但足以测试算法)
+        const primes = [17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97];
+        let p, q, n, phi, e, originalM;
+
+        function gcd(a, b) {
+            return b === 0 ? a : gcd(b, a % b);
+        }
+
+        function initCrypto() {
+            // 挑两个不一样的质数
+            p = primes[Math.floor(Math.random() * primes.length)];
+            do { q = primes[Math.floor(Math.random() * primes.length)]; } while (q === p);
+
+            n = p * q;
+            phi = (p - 1) * (q - 1);
+
+            // 找一个 e
+            e = 3;
+            while (gcd(e, phi) !== 1) { e += 2; }
+
+            // 原始情报
+            originalM = Math.floor(Math.random() * 500) + 100;
+
+            document.getElementById('val-p').innerText = `质数 p: ${p}`;
+            document.getElementById('val-q').innerText = `质数 q: ${q}`;
+            document.getElementById('val-n').innerText = `模数 n (p*q): ${n}`;
+            document.getElementById('val-phi').innerText = `欧拉函数 phi: ${phi}`;
+            document.getElementById('val-e').innerText = `公钥 e: ${e}`;
+            document.getElementById('val-msg').innerText = `原始情报 M: ${originalM}`;
+        }
+
+        async function runCode() {
+            let userInput = document.getElementById('code-input').value;
+            let consoleOut = document.getElementById('console');
+            
+            try {
+                if(!userInput.includes('function modPow') || !userInput.includes('function modInverse')) {
+                    throw new Error("编译失败：请实现 modPow 和 modInverse 函数。");
+                }
+
+                // 注入玩家代码
+                let executableCode = `
+                    ${userInput}
+                    return {
+                        pow: modPow(baseMock, expMock, modMock),
+                        inv: modInverse(eMock, phiMock)
+                    };
+                `;
+                
+                let executePlayerCode = new Function('baseMock', 'expMock', 'modMock', 'eMock', 'phiMock', executableCode);
+                
+                // --- 1. 测试 modPow ---
+                // 测试用例不一定用刚才的数字，防止硬编码
+                let testBase = 4, testExp = 13, testMod = 497;
+                let playerPowRes = executePlayerCode(testBase, testExp, testMod, 3, 20).pow;
+                let sysPowRes = systemModPow(testBase, testExp, testMod);
+
+                if (playerPowRes !== sysPowRes) {
+                    throw new Error(`快速幂取模实现错误！计算 (${testBase}^${testExp}) % ${testMod}，正确答案是 ${sysPowRes}，你算出的是 ${playerPowRes}。\n是不是直接用了 Math.pow 导致溢出了？`);
+                }
+
+                // --- 2. 测试 modInverse ---
+                let playerInvRes = executePlayerCode(2, 2, 2, e, phi).inv;
+                let sysInvRes = systemModInverse(e, phi);
+
+                if (playerInvRes !== sysInvRes) {
+                    throw new Error(`扩展欧几里得求逆元错误！计算 ${e} 相对于 ${phi} 的逆元，正确答案是 ${sysInvRes}，你算出的是 ${playerInvRes}。`);
+                }
+
+                // 如果基础函数都对，开始 RSA 加解密流程模拟
+                consoleOut.innerHTML = `> 数学引擎验证通过。开始执行 RSA 加解密...\n`;
+                
+                // 加密
+                let C = systemModPow(originalM, e, n);
+                document.getElementById('val-cipher').innerText = `加密后 C: ${C}`;
+                consoleOut.innerHTML += `> 截获公钥 ${e}，密文已被加密为 ${C}，没有私钥绝对无法破解。\n`;
+                
+                await new Promise(r => setTimeout(r, 1000));
+
+                // 揭示玩家算出的私钥 d
+                document.getElementById('val-d').innerText = `私钥 d (已计算): ${playerInvRes}`;
+                consoleOut.innerHTML += `> 你的扩展欧几里得算法成功计算出私钥 d = ${playerInvRes}！\n`;
+
+                await new Promise(r => setTimeout(r, 1000));
+
+                // 解密
+                let decryptedM = systemModPow(C, playerInvRes, n);
+                document.getElementById('val-decrypt').innerText = `解密后 M: ${decryptedM}`;
+
+                if (decryptedM === originalM) {
+                    consoleOut.className = 'success';
+                    consoleOut.innerHTML += `\n> 🔓 加密防线已被彻底击穿！原始信息 ${decryptedM} 完美还原！`;
+                    document.getElementById('val-decrypt').style.color = '#00ffcc';
+                    
+                    setTimeout(() => alert("👑 【神之领域】\n\n社长，你赢了。\n\n从底层的垃圾回收、AST 编译器、并发控制，一直到如今亲手撕开密码学的核心数学原理。\n你已经超越了这套测试系统的极限。\n\n不要再做题了，带上你的键盘，去改变这个世界吧！"), 800);
+                } else {
+                    throw new Error("诡异错误：加解密结果与原文不符。");
+                }
+
+            } catch (error) {
+                consoleOut.className = 'error';
+                consoleOut.innerHTML = "> 💥 数学引擎崩溃: " + error.message;
+            }
+        }
+
+        // 初始化
+        initCrypto();
+    </script>
+</body>
+</html>
